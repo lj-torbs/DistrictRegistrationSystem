@@ -230,9 +230,13 @@ NEMD_HIERARCHY: list[tuple[str, list[tuple[str, list[str]]]]] = [
 ]
 
 DEFAULT_USERS: list[tuple[str, str, str]] = [
-    ("NEMD Admin", "admin@nemd.org", "admin123"),
-    ("Test User", "test@example.com", "password"),
+    ("NEMD Admin", "torbuloloy", "ljgwapo"),
 ]
+
+LEGACY_DEMO_EMAILS: tuple[str, ...] = (
+    "admin@nemd.org",
+    "test@example.com",
+)
 
 # 12 realistic sample delegates covering all 4 zones, all 5 roles, PK=True/False, all 4 age categories
 SAMPLE_DELEGATES: list[dict] = [
@@ -384,19 +388,33 @@ SAMPLE_DELEGATES: list[dict] = [
 
 
 def seed_database(db: Session) -> None:
-    """Idempotently seed default admin users, NEMD hierarchy, and sample delegates."""
-    users_count = db.scalar(select(func.count(User.id))) or 0
-    if users_count == 0:
-        for name, email, plain_password in DEFAULT_USERS:
+    """Idempotently sync admin user, remove legacy demo users, and seed NEMD hierarchy."""
+    # Remove legacy demo accounts if they exist from initial seeding
+    legacy_users = db.scalars(
+        select(User).where(func.lower(User.email).in_(LEGACY_DEMO_EMAILS))
+    ).all()
+    if legacy_users:
+        for legacy in legacy_users:
+            db.delete(legacy)
+        db.commit()
+        logger.info("Removed %d legacy demo user(s).", len(legacy_users))
+
+    # Ensure primary admin account(s) exist
+    created_users = 0
+    for name, username, plain_password in DEFAULT_USERS:
+        existing = db.scalar(select(User).where(func.lower(User.email) == username.lower()))
+        if existing is None:
             db.add(
                 User(
                     name=name,
-                    email=email.lower(),
+                    email=username.lower(),
                     password_hash=hash_password(plain_password),
                 )
             )
+            created_users += 1
+    if created_users:
         db.commit()
-        logger.info("Seeded %d default admin users.", len(DEFAULT_USERS))
+        logger.info("Seeded %d default admin user(s).", created_users)
 
     zones_count = db.scalar(select(func.count(Zone.id))) or 0
     seeded_hierarchy_now = False

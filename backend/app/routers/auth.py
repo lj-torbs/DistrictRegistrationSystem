@@ -33,7 +33,7 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)) -> AuthResponse:
     if user is None or not verify_password(payload.password, user.password_hash):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid email or password.",
+            detail="Invalid username or password.",
         )
 
     token = create_access_token(user.id, user.email)
@@ -52,7 +52,7 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)) -> AuthRes
     if existing is not None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="An account with this email already exists.",
+            detail="An account with this username already exists.",
         )
 
     user = User(
