@@ -1,13 +1,16 @@
 """SQLAlchemy database engine, session factory, and SQLite PRAGMA setup."""
 
 from collections.abc import Generator
+import logging
 from pathlib import Path
 
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, inspect, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from app.config import DATABASE_URL, UPLOAD_DIR
+
+logger = logging.getLogger(__name__)
 
 
 def _ensure_storage_directories() -> None:
@@ -53,6 +56,40 @@ SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine, clas
 
 class Base(DeclarativeBase):
     """Declarative base class for all ORM models."""
+
+
+def run_schema_migrations(target_engine: Engine) -> None:
+    """Idempotently add newly introduced columns on existing SQLite/PostgreSQL tables."""
+    inspector = inspect(target_engine)
+    existing_tables = set(inspector.get_table_names())
+    is_postgres = target_engine.dialect.name == "postgresql"
+
+    float_type = "DOUBLE PRECISION" if is_postgres else "FLOAT"
+    bool_false_col = "BOOLEAN NOT NULL DEFAULT FALSE" if is_postgres else "BOOLEAN NOT NULL DEFAULT 0"
+    ts_type = "TIMESTAMP WITH TIME ZONE" if is_postgres else "DATETIME"
+
+    migrations: dict[str, list[tuple[str, str]]] = {
+        "delegates": [
+            ("registration_type", "VARCHAR(30) NOT NULL DEFAULT 'onsite'"),
+            ("amount_paid", float_type),
+        ],
+        "churches": [
+            ("contribution_paid", bool_false_col),
+            ("contribution_amount", float_type),
+            ("contribution_paid_at", ts_type),
+            ("contribution_notes", "TEXT"),
+        ],
+    }
+
+    with target_engine.begin() as conn:
+        for table_name, columns in migrations.items():
+            if table_name not in existing_tables:
+                continue
+            existing_cols = {col["name"] for col in inspector.get_columns(table_name)}
+            for col_name, col_ddl in columns:
+                if col_name not in existing_cols:
+                    conn.execute(text(f"ALTER TABLE {table_name} ADD COLUMN {col_name} {col_ddl}"))
+                    logger.info("Schema migration: added column %s.%s", table_name, col_name)
 
 
 def get_db() -> Generator[Session, None, None]:

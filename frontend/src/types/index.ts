@@ -7,7 +7,27 @@ export type DelegateRole =
 
 export type PreRegistrationStatus = 'pending' | 'approved' | 'rejected';
 
+export type RegistrationType = 'onsite' | 'pre_registration';
+
 export type AgeCategory = 'Children' | 'Young Teens' | 'Young People' | 'Adults';
+
+export interface EventSettings {
+  id: number;
+  event_name: string;
+  event_tagline: string;
+  pre_reg_fee: number;
+  onsite_fee: number;
+  church_contribution_fee: number;
+  updated_at: string;
+}
+
+export interface EventSettingsUpdate {
+  event_name?: string;
+  event_tagline?: string;
+  pre_reg_fee?: number;
+  onsite_fee?: number;
+  church_contribution_fee?: number;
+}
 
 export const DELEGATE_ROLES: { value: DelegateRole; label: string }[] = [
   { value: 'delegate', label: 'Delegate' },
@@ -76,6 +96,16 @@ export interface Church {
   zone_id: number;
   zone_name: string;
   delegates_count: number;
+  contribution_paid: boolean;
+  contribution_amount: number | null;
+  contribution_paid_at: string | null;
+  contribution_notes: string | null;
+}
+
+export interface ChurchContributionUpdate {
+  contribution_paid: boolean;
+  contribution_amount?: number | null;
+  contribution_notes?: string | null;
 }
 
 export interface Delegate {
@@ -90,6 +120,8 @@ export interface Delegate {
   role: DelegateRole;
   is_pk: boolean;
   concerns: string | null;
+  registration_type: RegistrationType;
+  amount_paid: number | null;
   zone_id: number;
   zone_name: string;
   circuit_id: number;
@@ -109,6 +141,8 @@ export interface DelegateCreate {
   role?: DelegateRole;
   is_pk?: boolean;
   concerns?: string | null;
+  registration_type?: RegistrationType;
+  amount_paid?: number | null;
   zone_id: number;
   circuit_id: number;
   church_id: number;
@@ -126,6 +160,8 @@ export interface DelegateBatchItem {
   role?: DelegateRole;
   is_pk?: boolean;
   concerns?: string | null;
+  registration_type?: RegistrationType;
+  amount_paid?: number | null;
 }
 
 export interface DelegateBatchPayload {
@@ -207,13 +243,39 @@ export interface PaginatedResponse<T> {
   page_size: number;
 }
 
+export interface ZoneSummaryItem {
+  zone_id: number;
+  zone_name: string;
+  count: number;
+  onsite_count: number;
+  prereg_approved_count: number;
+  prereg_pending_count: number;
+  combined_total: number;
+  pastors_count: number;
+  total_amount: number;
+}
+
 export interface AnalyticsOverview {
   total_delegates: number;
   total_pre_registrations: number;
   pending_pre_registrations: number;
   total_churches: number;
   total_pk: number;
-  zones: { zone_id: number; zone_name: string; count: number }[];
+  total_pastors: number;
+  pending_pastors: number;
+  combined_total_delegates: number;
+  onsite_delegates_count: number;
+  prereg_approved_count: number;
+  onsite_amount_total: number;
+  prereg_approved_amount_total: number;
+  prereg_pending_amount_total: number;
+  confirmed_amount_total: number;
+  registration_amount_total: number;
+  churches_paid_count: number;
+  church_contributions_total: number;
+  grand_total_amount: number;
+  settings: EventSettings;
+  zones: ZoneSummaryItem[];
   roles: { role: string; count: number }[];
   age_categories: { category: string; count: number }[];
   top_church: { church_name: string; count: number } | null;

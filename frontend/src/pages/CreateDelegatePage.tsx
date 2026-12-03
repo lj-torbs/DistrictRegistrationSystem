@@ -20,7 +20,7 @@ import {
   Users,
 } from 'lucide-react';
 import { api, ApiError } from '../api/client';
-import type { DelegateRole } from '../types';
+import type { DelegateRole, EventSettings } from '../types';
 import { DELEGATE_ROLES } from '../types';
 import {
   OrgCascadeSelect,
@@ -30,7 +30,7 @@ import { CustomSelect } from '../components/ui/CustomSelect';
 import { AgeCategoryBadge, PkBadge, RoleBadge } from '../components/ui/Badges';
 import { LiveIdCardPreview } from '../components/delegates/LiveIdCardPreview';
 import { useToast } from '../context/ToastContext';
-import { computeAgeCategory } from '../utils/format';
+import { computeAgeCategory, formatCurrency } from '../utils/format';
 
 interface DelegateDraft {
   key: string;
@@ -139,8 +139,15 @@ export const CreateDelegatePage: React.FC = () => {
   const [submitAction, setSubmitAction] = useState<'summary' | 'another'>('summary');
   const [sessionCount, setSessionCount] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [eventSettings, setEventSettings] = useState<EventSettings | null>(null);
 
   const singleFirstNameRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    api.settings.get().then(setEventSettings).catch(() => {});
+  }, []);
+
+  const onsiteFee = eventSettings?.onsite_fee ?? 750;
 
   const orgReady = Boolean(org.zoneId && org.circuitId && org.churchId);
 
@@ -1418,15 +1425,28 @@ export const CreateDelegatePage: React.FC = () => {
                 <strong className="font-semibold text-slate-900">
                   {orgMeta.churchName}
                 </strong>
-                {mode === 'group' && (
-                  <span className="ml-2 text-slate-500">
-                    • {batchStats.validCount} ready to submit
+                {mode === 'group' ? (
+                  <span className="ml-2 text-slate-500 tabular-nums">
+                    · {batchStats.validCount} ready · Est.{' '}
+                    <strong className="font-semibold text-stone-800">
+                      {formatCurrency(
+                        (batchStats.validCount > 0 ? batchStats.validCount : group.length) *
+                          onsiteFee
+                      )}
+                    </strong>
+                  </span>
+                ) : (
+                  <span className="ml-2 text-slate-500 tabular-nums">
+                    · On-site fee:{' '}
+                    <strong className="font-semibold text-stone-800">
+                      {formatCurrency(onsiteFee)}
+                    </strong>
                   </span>
                 )}
               </span>
             ) : (
-              <span className="text-amber-700 font-medium">
-                Select a church in Step 1 to enable registration
+              <span className="font-medium text-amber-700">
+                Select a church in Step 1 · On-site rate: {formatCurrency(onsiteFee)}
               </span>
             )}
           </div>

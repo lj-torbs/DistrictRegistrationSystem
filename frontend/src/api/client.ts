@@ -4,6 +4,7 @@ import type {
   ApprovePreRegistrationResponse,
   AuthResponse,
   Church,
+  ChurchContributionUpdate,
   Circuit,
   CsvImportResult,
   Delegate,
@@ -11,6 +12,8 @@ import type {
   DelegateBatchResponse,
   DelegateCreate,
   DelegateUpdate,
+  EventSettings,
+  EventSettingsUpdate,
   PaginatedResponse,
   PreRegistration,
   PreRegistrationCreate,
@@ -190,6 +193,7 @@ export const api = {
 
   // Public (no auth)
   public: {
+    getSettings: () => request<EventSettings>('/public/settings', { auth: false }),
     getZones: () => request<PublicZone[]>('/public/zones', { auth: false }),
     getCircuits: (zone_id?: number | string) =>
       request<PublicCircuit[]>(`/public/circuits${buildQuery({ zone_id })}`, { auth: false }),
@@ -202,6 +206,13 @@ export const api = {
         isFormData: true,
         auth: false,
       }),
+  },
+
+  // Dynamic Event & Registration Fee Settings
+  settings: {
+    get: () => request<EventSettings>('/settings'),
+    update: (data: EventSettingsUpdate) =>
+      request<EventSettings>('/settings', { method: 'PUT', body: data }),
   },
 
   // Zones
@@ -229,12 +240,18 @@ export const api = {
 
   // Churches
   churches: {
-    list: (params?: { circuit_id?: number | string; zone_id?: number | string; search?: string }) =>
-      request<Church[]>(`/churches${buildQuery(params)}`),
+    list: (params?: {
+      circuit_id?: number | string;
+      zone_id?: number | string;
+      contribution_paid?: boolean | string;
+      search?: string;
+    }) => request<Church[]>(`/churches${buildQuery(params)}`),
     create: (data: { church_name: string; circuit_id: number }) =>
       request<Church>('/churches', { method: 'POST', body: data }),
     update: (id: number, data: { church_name: string; circuit_id: number }) =>
       request<Church>(`/churches/${id}`, { method: 'PUT', body: data }),
+    updateContribution: (id: number, data: ChurchContributionUpdate) =>
+      request<Church>(`/churches/${id}/contribution`, { method: 'PATCH', body: data }),
     delete: (id: number) =>
       request<void>(`/churches/${id}`, { method: 'DELETE', responseType: 'void' }),
   },

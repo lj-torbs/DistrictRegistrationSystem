@@ -7,8 +7,9 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.auth import get_current_user
 from app.database import get_db
-from app.models import Church, Circuit, Delegate, User, Zone
+from app.models import Church, Circuit, Delegate, User, Zone, utcnow
 from app.schemas import (
+    ChurchContributionUpdate,
     ChurchCreate,
     ChurchOut,
     ChurchUpdate,
@@ -22,6 +23,7 @@ from app.schemas import (
     ZoneOut,
     ZoneUpdate,
 )
+from app.seed import get_or_create_event_settings
 
 router = APIRouter(tags=["Organization"])
 
@@ -68,6 +70,10 @@ def _church_to_out(db: Session, church: Church) -> ChurchOut:
         zone_id=zone.id if zone else 0,
         zone_name=zone.zone_name if zone else "",
         delegates_count=delegates_count,
+        contribution_paid=bool(church.contribution_paid),
+        contribution_amount=church.contribution_amount,
+        contribution_paid_at=church.contribution_paid_at,
+        contribution_notes=church.contribution_notes,
     )
 
 
@@ -360,6 +366,7 @@ def delete_circuit(
 def list_churches(
     circuit_id: int | None = Query(default=None),
     zone_id: int | None = Query(default=None),
+    contribution_paid: bool | None = Query(default=None),
     search: str | None = Query(default=None),
     db: Session = Depends(get_db),
     _user: User = Depends(get_current_user),
@@ -373,6 +380,8 @@ def list_churches(
         stmt = stmt.where(Church.circuit_id == circuit_id)
     if zone_id is not None:
         stmt = stmt.join(Circuit, Church.circuit_id == Circuit.id).where(Circuit.zone_id == zone_id)
+    if contribution_paid is not None:
+        stmt = stmt.where(Church.contribution_paid == contribution_paid)
     if search and search.strip():
         stmt = stmt.where(func.lower(Church.church_name).contains(search.strip().lower()))
 
@@ -393,6 +402,10 @@ def list_churches(
             zone_id=ch.circuit.zone_id if ch.circuit else 0,
             zone_name=ch.circuit.zone.zone_name if (ch.circuit and ch.circuit.zone) else "",
             delegates_count=delegate_counts.get(ch.id, 0),
+            contribution_paid=bool(ch.contribution_paid),
+            contribution_amount=ch.contribution_amount,
+            contribution_paid_at=ch.contribution_paid_at,
+            contribution_notes=ch.contribution_notes,
         )
         for ch in churches
     ]
@@ -463,6 +476,44 @@ def update_church(
 
     church.church_name = payload.church_name
     church.circuit_id = payload.circuit_id
+    db.commit()
+    db.refresh(church)
+    return _church_to_out(db, church)
+
+
+@router.patch("/api/churches/{church_id}/contribution", response_model=ChurchOut)
+def update_church_contribution(
+    church_id: int,
+    payload: ChurchContributionUpdate,
+    db: Session = Depends(get_db),
+    _user: User = Depends(get_current_user),
+) -> ChurchOut:
+    """Toggle or update a church's contribution payment status, amount, and notes."""
+    church = db.get(Church, church_id)
+    if church is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Church not found.")
+
+    event_settings = get_or_create_event_settings(db)
+    data = payload.model_dump(exclude_unset=True)
+
+    church.contribution_paid = payload.contribution_paid
+    if payload.contribution_paid:
+        if church.contribution_paid_at is None:
+            church.contribution_paid_at = utcnow()
+        if "contribution_amount" in data:
+            church.contribution_amount = payload.contribution_amount
+        elif church.contribution_amount is None and event_settings.church_contribution_fee > 0:
+            church.contribution_amount = float(event_settings.church_contribution_fee)
+    else:
+        church.contribution_paid_at = None
+        if "contribution_amount" in data:
+            church.contribution_amount = payload.contribution_amount
+        else:
+            church.contribution_amount = None
+
+    if "contribution_notes" in data:
+        church.contribution_notes = payload.contribution_notes
+
     db.commit()
     db.refresh(church)
     return _church_to_out(db, church)

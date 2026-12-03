@@ -11,6 +11,7 @@ import {
   LogOut,
   MapPin,
   Menu,
+  SlidersHorizontal,
   UserPlus,
   Users,
   X,
@@ -74,8 +75,13 @@ const NAV_GROUPS: NavGroup[] = [
       },
       {
         to: '/churches',
-        label: 'Churches',
+        label: 'Churches & Checklist',
         icon: <Building2 className="h-[18px] w-[18px]" />,
+      },
+      {
+        to: '/settings',
+        label: 'Fees & Settings',
+        icon: <SlidersHorizontal className="h-[18px] w-[18px]" />,
       },
     ],
   },
@@ -89,7 +95,8 @@ const ROUTE_TITLES: Record<string, string> = {
   '/pre-registrations': 'Pre-Registrations',
   '/zones': 'Zones',
   '/circuits': 'Circuits',
-  '/churches': 'Churches',
+  '/churches': 'Churches & Contribution Checklist',
+  '/settings': 'Event & Fee Settings',
 };
 
 export const Layout: React.FC = () => {

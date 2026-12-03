@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertCircle,
@@ -13,7 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { api, ApiError } from '../api/client';
-import type { DelegateRole, PreRegistration } from '../types';
+import type { DelegateRole, EventSettings, PreRegistration } from '../types';
 import { DELEGATE_ROLES } from '../types';
 import { OrgCascadeSelect } from '../components/ui/OrgCascadeSelect';
 import { CustomSelect } from '../components/ui/CustomSelect';
@@ -32,7 +32,8 @@ export const PublicPreRegistrationPage: React.FC = () => {
   const [isPk, setIsPk] = useState(false);
   const [concerns, setConcerns] = useState('');
   const [contactNumber, setContactNumber] = useState('');
-  const [amountPaid, setAmountPaid] = useState('');
+  const [eventSettings, setEventSettings] = useState<EventSettings | null>(null);
+  const [amountPaid, setAmountPaid] = useState('720');
   const [referenceNumber, setReferenceNumber] = useState('');
   const [proofFile, setProofFile] = useState<File | null>(null);
   const [proofPreviewUrl, setProofPreviewUrl] = useState<string | null>(null);
@@ -41,6 +42,19 @@ export const PublicPreRegistrationPage: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState<PreRegistration | null>(null);
+
+  useEffect(() => {
+    api.public
+      .getSettings()
+      .then((s) => {
+        setEventSettings(s);
+        setAmountPaid(String(s.pre_reg_fee));
+      })
+      .catch(() => {});
+  }, []);
+
+  const preRegFee = eventSettings?.pre_reg_fee ?? 720;
+  const onsiteFee = eventSettings?.onsite_fee ?? 750;
 
   const handleFileSelect = (file: File | null) => {
     if (proofPreviewUrl) {
@@ -79,7 +93,7 @@ export const PublicPreRegistrationPage: React.FC = () => {
     setIsPk(false);
     setConcerns('');
     setContactNumber('');
-    setAmountPaid('');
+    setAmountPaid(String(eventSettings?.pre_reg_fee ?? 720));
     setReferenceNumber('');
     handleFileSelect(null);
     setError(null);
@@ -262,6 +276,17 @@ export const PublicPreRegistrationPage: React.FC = () => {
                   </h1>
                   <p className="mt-1 text-sm text-stone-600">
                     Complete your church assignment, personal details, and GCash receipt below. No login required.
+                  </p>
+                </div>
+                <div className="shrink-0 rounded-xl border border-amber-200 bg-white px-4 py-2.5 text-left sm:text-right">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-amber-800/75">
+                    Pre-Registration Fee
+                  </p>
+                  <p className="text-xl font-extrabold tabular-nums text-[#5a3208]">
+                    {formatCurrency(preRegFee)}
+                  </p>
+                  <p className="text-[11px] text-stone-500">
+                    On-site rate: {formatCurrency(onsiteFee)}
                   </p>
                 </div>
               </div>
@@ -472,13 +497,15 @@ export const PublicPreRegistrationPage: React.FC = () => {
                       />
                     </div>
                     <div>
-                      <label className="fi-label">Amount Paid (PHP)</label>
+                      <label className="fi-label">
+                        Amount Paid (PHP) — Fee: {formatCurrency(preRegFee)}
+                      </label>
                       <input
                         type="number"
                         step="0.01"
                         min={0}
-                        placeholder="500.00"
-                        className="fi-input"
+                        placeholder={String(preRegFee)}
+                        className="fi-input tabular-nums"
                         value={amountPaid}
                         onChange={(e) => setAmountPaid(e.target.value)}
                       />

@@ -22,6 +22,7 @@ from app.schemas import (
 )
 from app.services.excel_export import build_delegates_workbook
 from app.services.pdf_cards import generate_bulk_id_cards_pdf, generate_single_id_card_pdf
+from app.seed import get_or_create_event_settings
 from app.utils import assert_unique_delegate, format_delegate_full_name, validate_org_hierarchy
 
 router = APIRouter(prefix="/api/delegates", tags=["Delegates"])
@@ -198,7 +199,29 @@ def export_delegates_xlsx(
     delegates = db.scalars(del_stmt).all()
     pre_registrations = db.scalars(pre_stmt).all()
 
-    xlsx_bytes = build_delegates_workbook(delegates, pre_registrations)
+    church_stmt = (
+        select(Church)
+        .options(joinedload(Church.circuit).joinedload(Circuit.zone))
+        .order_by(Church.id.asc())
+    )
+    if circuit_id is not None:
+        church_stmt = church_stmt.where(Church.circuit_id == circuit_id)
+    if zone_id is not None:
+        church_stmt = church_stmt.join(Circuit, Church.circuit_id == Circuit.id).where(Circuit.zone_id == zone_id)
+    if church_id is not None:
+        church_stmt = church_stmt.where(Church.id == church_id)
+
+    churches = db.scalars(church_stmt).all()
+    zones = db.scalars(select(Zone).order_by(Zone.id.asc())).all()
+    event_settings = get_or_create_event_settings(db)
+
+    xlsx_bytes = build_delegates_workbook(
+        delegates,
+        pre_registrations,
+        churches=churches,
+        zones=zones,
+        event_settings=event_settings,
+    )
     return Response(
         content=xlsx_bytes,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -221,6 +244,14 @@ def create_delegate(
         church_id=payload.church_id,
     )
 
+    event_settings = get_or_create_event_settings(db)
+    default_fee = (
+        event_settings.pre_reg_fee
+        if payload.registration_type == "pre_registration"
+        else event_settings.onsite_fee
+    )
+    resolved_amount = payload.amount_paid if payload.amount_paid is not None else float(default_fee)
+
     delegate = Delegate(
         last_name=payload.last_name,
         first_name=payload.first_name,
@@ -231,6 +262,8 @@ def create_delegate(
         role=payload.role,
         is_pk=payload.is_pk,
         concerns=payload.concerns,
+        registration_type=payload.registration_type,
+        amount_paid=resolved_amount,
         zone_id=payload.zone_id,
         circuit_id=payload.circuit_id,
         church_id=payload.church_id,
@@ -281,8 +314,15 @@ def create_delegates_batch(
             church_id=payload.church_id,
         )
 
+    event_settings = get_or_create_event_settings(db)
     created_models: list[Delegate] = []
     for item in payload.delegates:
+        default_fee = (
+            event_settings.pre_reg_fee
+            if item.registration_type == "pre_registration"
+            else event_settings.onsite_fee
+        )
+        resolved_amount = item.amount_paid if item.amount_paid is not None else float(default_fee)
         delegate = Delegate(
             last_name=item.last_name,
             first_name=item.first_name,
@@ -293,6 +333,8 @@ def create_delegates_batch(
             role=item.role,
             is_pk=item.is_pk,
             concerns=item.concerns,
+            registration_type=item.registration_type,
+            amount_paid=resolved_amount,
             zone_id=payload.zone_id,
             circuit_id=payload.circuit_id,
             church_id=payload.church_id,

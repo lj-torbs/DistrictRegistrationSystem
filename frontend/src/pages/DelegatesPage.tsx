@@ -18,6 +18,7 @@ import type {
   Circuit,
   Delegate,
   DelegateRole,
+  RegistrationType,
   Zone,
 } from '../types';
 import { DELEGATE_ROLES } from '../types';
@@ -32,6 +33,7 @@ import { useToast } from '../context/ToastContext';
 import {
   computeAgeCategory,
   downloadBlob,
+  formatCurrency,
   formatFullName,
   formatRoleLabel,
 } from '../utils/format';
@@ -79,6 +81,8 @@ export const DelegatesPage: React.FC = () => {
     role: 'delegate' as DelegateRole,
     is_pk: false,
     concerns: '',
+    registration_type: 'onsite' as RegistrationType,
+    amount_paid: '',
     zoneId: '',
     circuitId: '',
     churchId: '',
@@ -253,6 +257,8 @@ export const DelegatesPage: React.FC = () => {
       role: d.role,
       is_pk: d.is_pk,
       concerns: d.concerns || '',
+      registration_type: d.registration_type || 'onsite',
+      amount_paid: d.amount_paid !== null ? String(d.amount_paid) : '',
       zoneId: String(d.zone_id),
       circuitId: String(d.circuit_id),
       churchId: String(d.church_id),
@@ -275,6 +281,9 @@ export const DelegatesPage: React.FC = () => {
         role: editForm.role,
         is_pk: editForm.is_pk,
         concerns: editForm.concerns.trim() || 'NA',
+        registration_type: editForm.registration_type,
+        amount_paid:
+          editForm.amount_paid.trim() !== '' ? Number(editForm.amount_paid) : null,
         zone_id: Number(editForm.zoneId),
         circuit_id: Number(editForm.circuitId),
         church_id: Number(editForm.churchId),
@@ -560,6 +569,7 @@ export const DelegatesPage: React.FC = () => {
                     <th className="px-4 py-3">Role</th>
                     <th className="px-4 py-3 text-center">PK</th>
                     <th className="px-4 py-3">Church &amp; District</th>
+                    <th className="px-4 py-3 text-right">Fee</th>
                     <th className="px-4 py-3 text-right">Actions</th>
                   </tr>
                 </thead>
@@ -632,6 +642,14 @@ export const DelegatesPage: React.FC = () => {
                             </span>
                             <span className="mx-1.5 text-stone-300">·</span>
                             <span>{d.circuit_name}</span>
+                          </div>
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3 text-right">
+                          <div className="font-medium tabular-nums text-stone-800">
+                            {formatCurrency(d.amount_paid)}
+                          </div>
+                          <div className="mt-0.5 text-[11px] text-stone-400">
+                            {d.registration_type === 'pre_registration' ? 'Pre-Reg' : 'On-Site'}
                           </div>
                         </td>
                         <td className="whitespace-nowrap px-4 py-3 text-right">
@@ -851,6 +869,40 @@ export const DelegatesPage: React.FC = () => {
                 />
                 Pastor&apos;s Kid (PK)
               </label>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label className="fi-label">Registration Type</label>
+              <CustomSelect
+                value={editForm.registration_type}
+                onChange={(val) =>
+                  setEditForm((p) => ({
+                    ...p,
+                    registration_type: val as RegistrationType,
+                  }))
+                }
+                options={[
+                  { value: 'onsite', label: 'On-Site' },
+                  { value: 'pre_registration', label: 'Pre-Registration' },
+                ]}
+                ariaLabel="Registration Type"
+              />
+            </div>
+            <div>
+              <label className="fi-label">Amount Paid (PHP)</label>
+              <input
+                type="number"
+                step="0.01"
+                min={0}
+                className="fi-input tabular-nums"
+                placeholder="e.g. 750.00"
+                value={editForm.amount_paid}
+                onChange={(e) =>
+                  setEditForm((p) => ({ ...p, amount_paid: e.target.value }))
+                }
+              />
             </div>
           </div>
 

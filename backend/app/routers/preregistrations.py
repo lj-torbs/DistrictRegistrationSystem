@@ -36,6 +36,7 @@ from app.schemas import (
     normalize_suffix,
     prereg_to_out,
 )
+from app.seed import get_or_create_event_settings
 from app.utils import (
     assert_unique_delegate,
     format_delegate_full_name,
@@ -188,6 +189,8 @@ async def public_create_pre_registration(
 
     validate_org_hierarchy(db, zone_id, circuit_id, church_id)
     saved_filename = await _save_proof_upload(proof_of_payment)
+    event_settings = get_or_create_event_settings(db)
+    resolved_amount = parsed_amount if parsed_amount is not None else float(event_settings.pre_reg_fee)
 
     prereg = PreRegistration(
         first_name=cleaned_first,
@@ -200,7 +203,7 @@ async def public_create_pre_registration(
         is_pk=parse_bool_flag(is_pk, default=False),
         concerns=(concerns.strip() if concerns and concerns.strip() else "NA"),
         contact_number=normalize_optional_str(contact_number),
-        amount_paid=parsed_amount,
+        amount_paid=resolved_amount,
         reference_number=normalize_optional_str(reference_number),
         proof_of_payment=saved_filename,
         status="pending",
@@ -295,9 +298,12 @@ def list_pre_registrations(
 
 @router.get("/api/pre-registrations/csv-template")
 def download_csv_template(
+    db: Session = Depends(get_db),
     _user: User = Depends(get_current_user),
 ) -> Response:
     """Return a downloadable CSV template with valid NEMD hierarchy sample rows."""
+    event_settings = get_or_create_event_settings(db)
+    fee_str = f"{event_settings.pre_reg_fee:g}"
     output = io.StringIO()
     writer = csv.writer(output)
     writer.writerow(
@@ -331,7 +337,7 @@ def download_csv_template(
             "no",
             "NA",
             "09171234567",
-            "500",
+            fee_str,
             "GCASH-100234",
             "Zone 1",
             "Mt. Olives",
@@ -350,7 +356,7 @@ def download_csv_template(
             "no",
             "NA",
             "09189876543",
-            "500",
+            fee_str,
             "GCASH-100235",
             "Zone 4",
             "Cluster 3: Agusan Norte/Surigao Norte Churches",
@@ -429,6 +435,7 @@ async def import_pre_registrations_csv(
             normalized[nk] = (v or "").strip()
         return normalized
 
+    event_settings = get_or_create_event_settings(db)
     imported = 0
     skipped = 0
     failed = 0
@@ -549,7 +556,7 @@ async def import_pre_registrations_csv(
             is_pk=parse_bool_flag(is_pk_raw, default=False),
             concerns=concerns if concerns.strip() else "NA",
             contact_number=contact_number,
-            amount_paid=parsed_amount,
+            amount_paid=parsed_amount if parsed_amount is not None else float(event_settings.pre_reg_fee),
             reference_number=reference_number,
             status="pending",
             submission_date=utcnow(),
@@ -581,6 +588,10 @@ def admin_create_pre_registration(
     _user: User = Depends(get_current_user),
 ) -> PreRegistrationOut:
     validate_org_hierarchy(db, payload.zone_id, payload.circuit_id, payload.church_id)
+    event_settings = get_or_create_event_settings(db)
+    resolved_amount = (
+        payload.amount_paid if payload.amount_paid is not None else float(event_settings.pre_reg_fee)
+    )
 
     prereg = PreRegistration(
         last_name=payload.last_name,
@@ -593,7 +604,7 @@ def admin_create_pre_registration(
         is_pk=payload.is_pk,
         concerns=payload.concerns,
         contact_number=payload.contact_number,
-        amount_paid=payload.amount_paid,
+        amount_paid=resolved_amount,
         reference_number=payload.reference_number,
         status=payload.status,
         submission_date=utcnow(),
@@ -639,6 +650,8 @@ def update_pre_registration(
     validate_org_hierarchy(db, new_zone_id, new_circuit_id, new_church_id)
 
     for field_name, value in data.items():
+        if field_name == "registration_type":
+            continue
         if field_name == "concerns" and (value is None or not str(value).strip()):
             value = "NA"
         setattr(prereg, field_name, value)
@@ -702,6 +715,11 @@ def approve_pre_registration(
         church_id=prereg.church_id,
     )
 
+    event_settings = get_or_create_event_settings(db)
+    resolved_amount = (
+        prereg.amount_paid if prereg.amount_paid is not None else float(event_settings.pre_reg_fee)
+    )
+
     delegate = Delegate(
         last_name=prereg.last_name,
         first_name=prereg.first_name,
@@ -712,6 +730,8 @@ def approve_pre_registration(
         role=prereg.role,
         is_pk=bool(prereg.is_pk),
         concerns=prereg.concerns or "NA",
+        registration_type="pre_registration",
+        amount_paid=resolved_amount,
         zone_id=prereg.zone_id,
         circuit_id=prereg.circuit_id,
         church_id=prereg.church_id,

@@ -5,10 +5,11 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
-from app.models import Delegate, PreRegistration, compute_age_category
+from app.models import Delegate, EventSettings, PreRegistration, compute_age_category
 
 RoleType = Literal["delegate", "pastor", "driver", "guardian", "working committee"]
 PreRegStatusType = Literal["pending", "approved", "rejected"]
+RegistrationType = Literal["onsite", "pre_registration"]
 
 VALID_ROLES: tuple[str, ...] = (
     "delegate",
@@ -18,6 +19,7 @@ VALID_ROLES: tuple[str, ...] = (
     "working committee",
 )
 VALID_STATUSES: tuple[str, ...] = ("pending", "approved", "rejected")
+VALID_REGISTRATION_TYPES: tuple[str, ...] = ("onsite", "pre_registration")
 
 
 def _ensure_utc(dt: datetime | None) -> datetime:
@@ -48,6 +50,20 @@ def normalize_status(value: str | None) -> str:
     return cleaned
 
 
+def normalize_registration_type(value: str | None) -> str:
+    """Normalize and validate delegate registration type."""
+    if value is None or not str(value).strip():
+        return "onsite"
+    cleaned = str(value).strip().lower().replace("-", "_").replace(" ", "_")
+    if cleaned in ("prereg", "pre_reg", "preregistration", "pre_registration"):
+        return "pre_registration"
+    if cleaned in ("onsite", "on_site", "walkin", "walk_in"):
+        return "onsite"
+    raise ValueError(
+        f"Invalid registration_type '{value}'. Must be one of: {', '.join(VALID_REGISTRATION_TYPES)}"
+    )
+
+
 def normalize_optional_str(value: str | None) -> str | None:
     if value is None:
         return None
@@ -69,6 +85,41 @@ def normalize_suffix(value: str | None) -> str:
 class HealthOut(BaseModel):
     status: str
     database: str
+
+
+class EventSettingsOut(BaseModel):
+    id: int
+    event_name: str
+    event_tagline: str
+    pre_reg_fee: float
+    onsite_fee: float
+    church_contribution_fee: float
+    updated_at: datetime
+
+
+class EventSettingsUpdate(BaseModel):
+    event_name: str | None = Field(default=None, min_length=1, max_length=150)
+    event_tagline: str | None = Field(default=None, max_length=255)
+    pre_reg_fee: float | None = Field(default=None, ge=0)
+    onsite_fee: float | None = Field(default=None, ge=0)
+    church_contribution_fee: float | None = Field(default=None, ge=0)
+
+    @field_validator("event_name")
+    @classmethod
+    def strip_event_name(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        cleaned = v.strip()
+        if not cleaned:
+            raise ValueError("event_name cannot be blank.")
+        return cleaned
+
+    @field_validator("event_tagline")
+    @classmethod
+    def strip_event_tagline(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        return v.strip()
 
 
 class UserOut(BaseModel):
@@ -203,6 +254,17 @@ class ChurchUpdate(ChurchCreate):
     pass
 
 
+class ChurchContributionUpdate(BaseModel):
+    contribution_paid: bool
+    contribution_amount: float | None = Field(default=None, ge=0)
+    contribution_notes: str | None = Field(default=None, max_length=500)
+
+    @field_validator("contribution_notes")
+    @classmethod
+    def strip_notes(cls, v: str | None) -> str | None:
+        return normalize_optional_str(v)
+
+
 class ChurchOut(BaseModel):
     id: int
     church_name: str
@@ -211,6 +273,10 @@ class ChurchOut(BaseModel):
     zone_id: int
     zone_name: str
     delegates_count: int
+    contribution_paid: bool = False
+    contribution_amount: float | None = None
+    contribution_paid_at: datetime | None = None
+    contribution_notes: str | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -228,6 +294,8 @@ class DelegateBase(BaseModel):
     role: RoleType = "delegate"
     is_pk: bool = False
     concerns: str | None = "NA"
+    registration_type: RegistrationType = "onsite"
+    amount_paid: float | None = Field(default=None, ge=0)
 
     @field_validator("last_name", "first_name")
     @classmethod
@@ -259,6 +327,11 @@ class DelegateBase(BaseModel):
             return "NA"
         return str(v).strip()
 
+    @field_validator("registration_type", mode="before")
+    @classmethod
+    def clean_registration_type(cls, v: str | None) -> str:
+        return normalize_registration_type(v)
+
 
 class DelegateCreate(DelegateBase):
     zone_id: int
@@ -287,6 +360,8 @@ class DelegateUpdate(BaseModel):
     role: RoleType | None = None
     is_pk: bool | None = None
     concerns: str | None = None
+    registration_type: RegistrationType | None = None
+    amount_paid: float | None = Field(default=None, ge=0)
     zone_id: int | None = None
     circuit_id: int | None = None
     church_id: int | None = None
@@ -320,6 +395,13 @@ class DelegateUpdate(BaseModel):
             return None
         return normalize_role(v)
 
+    @field_validator("registration_type", mode="before")
+    @classmethod
+    def clean_registration_type(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        return normalize_registration_type(v)
+
 
 class DelegateOut(BaseModel):
     id: int
@@ -333,6 +415,8 @@ class DelegateOut(BaseModel):
     role: str
     is_pk: bool
     concerns: str | None
+    registration_type: str
+    amount_paid: float | None
     zone_id: int
     zone_name: str
     circuit_id: int
@@ -458,6 +542,12 @@ class ZoneCountItem(BaseModel):
     zone_id: int
     zone_name: str
     count: int
+    onsite_count: int = 0
+    prereg_approved_count: int = 0
+    prereg_pending_count: int = 0
+    combined_total: int = 0
+    pastors_count: int = 0
+    total_amount: float = 0.0
 
 
 class RoleCountItem(BaseModel):
@@ -481,6 +571,20 @@ class AnalyticsOverviewOut(BaseModel):
     pending_pre_registrations: int
     total_churches: int
     total_pk: int
+    total_pastors: int
+    pending_pastors: int
+    combined_total_delegates: int
+    onsite_delegates_count: int
+    prereg_approved_count: int
+    onsite_amount_total: float
+    prereg_approved_amount_total: float
+    prereg_pending_amount_total: float
+    confirmed_amount_total: float
+    registration_amount_total: float
+    churches_paid_count: int
+    church_contributions_total: float
+    grand_total_amount: float
+    settings: EventSettingsOut
     zones: list[ZoneCountItem]
     roles: list[RoleCountItem]
     age_categories: list[AgeCategoryCountItem]
@@ -507,6 +611,18 @@ class AgeChartOut(BaseModel):
 # ---------------------------------------------------------------------------
 
 
+def settings_to_out(event_settings: EventSettings) -> EventSettingsOut:
+    return EventSettingsOut(
+        id=event_settings.id,
+        event_name=event_settings.event_name,
+        event_tagline=event_settings.event_tagline,
+        pre_reg_fee=float(event_settings.pre_reg_fee),
+        onsite_fee=float(event_settings.onsite_fee),
+        church_contribution_fee=float(event_settings.church_contribution_fee),
+        updated_at=_ensure_utc(event_settings.updated_at),
+    )
+
+
 def delegate_to_out(delegate: Delegate) -> DelegateOut:
     return DelegateOut(
         id=delegate.id,
@@ -520,6 +636,8 @@ def delegate_to_out(delegate: Delegate) -> DelegateOut:
         role=delegate.role,
         is_pk=bool(delegate.is_pk),
         concerns=delegate.concerns,
+        registration_type=delegate.registration_type or "onsite",
+        amount_paid=delegate.amount_paid,
         zone_id=delegate.zone_id,
         zone_name=delegate.zone.zone_name if delegate.zone else "",
         circuit_id=delegate.circuit_id,

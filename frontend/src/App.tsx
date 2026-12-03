@@ -15,6 +15,7 @@ import { PreRegistrationsPage } from './pages/PreRegistrationsPage';
 import { ZonesPage } from './pages/ZonesPage';
 import { CircuitsPage } from './pages/CircuitsPage';
 import { ChurchesPage } from './pages/ChurchesPage';
+import { SettingsPage } from './pages/SettingsPage';
 
 export const App: React.FC = () => {
   return (
@@ -38,6 +39,7 @@ export const App: React.FC = () => {
                 <Route path="/zones" element={<ZonesPage />} />
                 <Route path="/circuits" element={<CircuitsPage />} />
                 <Route path="/churches" element={<ChurchesPage />} />
+                <Route path="/settings" element={<SettingsPage />} />
               </Route>
             </Route>
 

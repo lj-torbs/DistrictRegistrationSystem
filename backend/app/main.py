@@ -8,8 +8,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from app.config import CORS_ORIGINS, UPLOAD_DIR
-from app.database import Base, SessionLocal, engine
-from app.routers import analytics, auth, delegates, organization, preregistrations
+from app.database import Base, SessionLocal, engine, run_schema_migrations
+from app.routers import analytics, auth, delegates, organization, preregistrations, settings
 from app.seed import seed_database
 
 logging.basicConfig(
@@ -24,6 +24,7 @@ async def lifespan(_app: FastAPI):
     """Initialize SQLite tables, ensure upload dir exists, and seed default NEMD data."""
     UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
     Base.metadata.create_all(bind=engine)
+    run_schema_migrations(engine)
     with SessionLocal() as db:
         seed_database(db)
     logger.info("ZoneID backend startup complete. Upload dir: %s", UPLOAD_DIR)
@@ -55,3 +56,4 @@ app.include_router(organization.router)
 app.include_router(delegates.router)
 app.include_router(preregistrations.router)
 app.include_router(analytics.router)
+app.include_router(settings.router)

@@ -33,6 +33,26 @@ def compute_age_category(age: int) -> str:
     return "Adults"
 
 
+class EventSettings(Base):
+    """Dynamic convention/event settings (fees, title, tagline) for multi-year reuse."""
+
+    __tablename__ = "event_settings"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    event_name: Mapped[str] = mapped_column(String(150), default="SIDLAK 2026", nullable=False)
+    event_tagline: Mapped[str] = mapped_column(
+        String(255),
+        default="Radiating Christ's Light in Every Season",
+        nullable=False,
+    )
+    pre_reg_fee: Mapped[float] = mapped_column(Float, default=720.0, nullable=False)
+    onsite_fee: Mapped[float] = mapped_column(Float, default=750.0, nullable=False)
+    church_contribution_fee: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
+    )
+
+
 class User(Base):
     """Admin/staff user account."""
 
@@ -105,6 +125,10 @@ class Church(Base):
     circuit_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("circuits.id", ondelete="CASCADE"), index=True, nullable=False
     )
+    contribution_paid: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    contribution_amount: Mapped[float | None] = mapped_column(Float, nullable=True)
+    contribution_paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    contribution_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
     circuit: Mapped["Circuit"] = relationship("Circuit", back_populates="churches")
@@ -140,6 +164,8 @@ class Delegate(Base):
     role: Mapped[str] = mapped_column(String(50), default="delegate", index=True, nullable=False)
     is_pk: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     concerns: Mapped[str | None] = mapped_column(Text, default="NA", nullable=True)
+    registration_type: Mapped[str] = mapped_column(String(30), default="onsite", index=True, nullable=False)
+    amount_paid: Mapped[float | None] = mapped_column(Float, nullable=True)
 
     zone_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("zones.id", ondelete="RESTRICT"), index=True, nullable=False

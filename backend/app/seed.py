@@ -7,7 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.auth import hash_password
-from app.models import Church, Circuit, Delegate, User, Zone
+from app.models import Church, Circuit, Delegate, EventSettings, User, Zone
 
 logger = logging.getLogger(__name__)
 
@@ -387,8 +387,32 @@ SAMPLE_DELEGATES: list[dict] = [
 ]
 
 
+def get_or_create_event_settings(db: Session) -> EventSettings:
+    """Return the singleton EventSettings row, creating defaults if missing."""
+    settings = db.scalar(select(EventSettings).order_by(EventSettings.id.asc()).limit(1))
+    if settings is None:
+        settings = EventSettings(
+            event_name="SIDLAK 2026",
+            event_tagline="Radiating Christ's Light in Every Season",
+            pre_reg_fee=720.0,
+            onsite_fee=750.0,
+            church_contribution_fee=0.0,
+        )
+        db.add(settings)
+        db.commit()
+        db.refresh(settings)
+        logger.info(
+            "Seeded default EventSettings (pre_reg_fee=%.2f, onsite_fee=%.2f).",
+            settings.pre_reg_fee,
+            settings.onsite_fee,
+        )
+    return settings
+
+
 def seed_database(db: Session) -> None:
     """Idempotently sync admin user, remove legacy demo users, and seed NEMD hierarchy."""
+    get_or_create_event_settings(db)
+
     # Remove legacy demo accounts if they exist from initial seeding
     legacy_users = db.scalars(
         select(User).where(func.lower(User.email).in_(LEGACY_DEMO_EMAILS))
