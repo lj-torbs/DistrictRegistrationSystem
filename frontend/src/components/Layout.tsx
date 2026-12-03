@@ -11,7 +11,6 @@ import {
   LogOut,
   MapPin,
   Menu,
-  Sparkles,
   UserPlus,
   Users,
   X,
@@ -138,8 +137,8 @@ export const Layout: React.FC = () => {
           className="flex items-center gap-2.5 overflow-hidden"
           onClick={() => setMobileOpen(false)}
         >
-          <div className="sidlak-sunburst flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white shadow-sm shadow-amber-700/25 ring-1 ring-amber-400/50">
-            <Sparkles className="h-5 w-5 drop-shadow" />
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#6e3b09] via-[#a85e0d] to-[#d98b1a] font-display text-lg font-bold text-white shadow-sm shadow-amber-900/20">
+            S
           </div>
           {(!collapsed || isMobile) && (
             <div className="min-w-0">
@@ -344,10 +343,9 @@ export const Layout: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-3">
-            <div className="hidden items-center gap-1.5 rounded-full border border-amber-200/80 bg-amber-50/80 px-3 py-1 text-[11px] font-medium italic text-amber-900 xl:flex">
-              <Sparkles className="h-3 w-3 text-amber-500" />
+            <span className="hidden text-xs italic text-amber-900/70 xl:inline">
               Radiating Christ&apos;s Light in Every Season
-            </div>
+            </span>
 
             <div className="flex items-center gap-2.5 rounded-full border border-amber-200/80 bg-[#fffdf7] py-1 pl-1.5 pr-3">
               <div className="sidlak-sunburst flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold text-white shadow-sm">

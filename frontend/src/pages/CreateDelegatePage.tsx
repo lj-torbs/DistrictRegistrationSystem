@@ -13,7 +13,6 @@ import {
   History,
   LayoutGrid,
   Plus,
-  Sparkles,
   Table2,
   Trash2,
   User,
@@ -428,7 +427,7 @@ export const CreateDelegatePage: React.FC = () => {
             </h1>
             {sessionCount > 0 && (
               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-600/20">
-                <Sparkles className="h-3 w-3" />
+                <CheckCircle2 className="h-3 w-3" />
                 {sessionCount} registered this session
               </span>
             )}

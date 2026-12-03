@@ -140,8 +140,8 @@ export const PublicPreRegistrationPage: React.FC = () => {
       <header className="sticky top-0 z-20 border-b border-amber-200/80 bg-white/90 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-4xl items-center justify-between px-4 sm:px-6">
           <div className="flex items-center gap-2.5">
-            <div className="sidlak-sunburst flex h-9 w-9 items-center justify-center rounded-xl text-sm font-extrabold text-white shadow-sm ring-1 ring-amber-400/50">
-              ✦
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#6e3b09] via-[#a85e0d] to-[#d98b1a] font-display text-lg font-bold text-white shadow-sm">
+              S
             </div>
             <div>
               <div className="flex items-baseline gap-1">

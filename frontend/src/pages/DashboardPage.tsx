@@ -18,7 +18,7 @@ import {
   ClipboardCheck,
   MapPin,
   RefreshCw,
-  Sparkles,
+  UserCheck,
   UserPlus,
   Users,
 } from 'lucide-react';
@@ -29,10 +29,10 @@ import type {
   ZoneChartResponse,
 } from '../types';
 import { DELEGATE_ROLES } from '../types';
-import { AgeCategoryBadge, RoleBadge } from '../components/ui/Badges';
 import { CustomSelect } from '../components/ui/CustomSelect';
 import { Spinner } from '../components/ui/Spinner';
 import { useToast } from '../context/ToastContext';
+import { formatRoleLabel } from '../utils/format';
 
 const ZONE_PALETTE = [
   {
@@ -140,8 +140,7 @@ export const DashboardPage: React.FC = () => {
           {/* Left: Clean Brand & Actions */}
           <div className="relative flex flex-col justify-between gap-4 bg-gradient-to-br from-[#5a3006] via-[#87490b] to-[#b86910] px-6 py-6 text-white sm:px-8 lg:col-span-7">
             <div>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-amber-100 ring-1 ring-white/25">
-                <Sparkles className="h-3 w-3 text-yellow-300" />
+              <span className="inline-flex items-center rounded-full bg-white/15 px-3 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-amber-100 ring-1 ring-white/25">
                 NEMD Youth Convention 2026
               </span>
               <h1 className="mt-2 font-display text-2xl font-extrabold tracking-wide text-white drop-shadow sm:text-3xl">
@@ -186,17 +185,15 @@ export const DashboardPage: React.FC = () => {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <div className="fi-card p-5">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+            <span className="text-xs font-semibold uppercase tracking-wider text-stone-500">
               Total Delegates
             </span>
-            <div className="rounded-lg bg-amber-50 p-2 text-amber-600">
-              <Users className="h-4 w-4" />
-            </div>
+            <Users className="h-4 w-4 text-amber-700/70" />
           </div>
-          <p className="mt-3 text-3xl font-extrabold tracking-tight text-slate-900">
+          <p className="mt-3 text-3xl font-extrabold tracking-tight tabular-nums text-stone-900">
             {overview?.total_delegates ?? 0}
           </p>
-          <p className="mt-1 text-xs text-slate-500">Confirmed attendees</p>
+          <p className="mt-1 text-xs text-stone-500">Confirmed attendees</p>
         </div>
 
         <Link
@@ -204,69 +201,61 @@ export const DashboardPage: React.FC = () => {
           className="fi-card p-5 transition hover:border-amber-300 hover:shadow-card-hover"
         >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+            <span className="text-xs font-semibold uppercase tracking-wider text-stone-500">
               Pre-Registrations
             </span>
-            <div className="rounded-lg bg-sky-50 p-2 text-sky-600">
-              <ClipboardCheck className="h-4 w-4" />
-            </div>
+            <ClipboardCheck className="h-4 w-4 text-amber-700/70" />
           </div>
           <div className="mt-3 flex items-baseline gap-2.5">
-            <p className="text-3xl font-extrabold tracking-tight text-slate-900">
+            <p className="text-3xl font-extrabold tracking-tight tabular-nums text-stone-900">
               {overview?.total_pre_registrations ?? 0}
             </p>
             {(overview?.pending_pre_registrations ?? 0) > 0 && (
-              <span className="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">
-                {overview?.pending_pre_registrations} Pending
+              <span className="text-xs font-semibold text-amber-700">
+                {overview?.pending_pre_registrations} pending
               </span>
             )}
           </div>
-          <p className="mt-1 text-xs text-slate-500">Online &amp; CSV submissions</p>
+          <p className="mt-1 text-xs text-stone-500">Online &amp; CSV submissions</p>
         </Link>
 
         <div className="fi-card p-5">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+            <span className="text-xs font-semibold uppercase tracking-wider text-stone-500">
               Pastor&apos;s Kids (PK)
             </span>
-            <div className="rounded-lg bg-violet-50 p-2 text-violet-600">
-              <Sparkles className="h-4 w-4" />
-            </div>
+            <UserCheck className="h-4 w-4 text-amber-700/70" />
           </div>
-          <p className="mt-3 text-3xl font-extrabold tracking-tight text-slate-900">
+          <p className="mt-3 text-3xl font-extrabold tracking-tight tabular-nums text-stone-900">
             {overview?.total_pk ?? 0}
           </p>
-          <p className="mt-1 text-xs text-slate-500">Registered PK delegates</p>
+          <p className="mt-1 text-xs text-stone-500">Registered PK delegates</p>
         </div>
 
         <div className="fi-card p-5">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+            <span className="text-xs font-semibold uppercase tracking-wider text-stone-500">
               Total Churches
             </span>
-            <div className="rounded-lg bg-emerald-50 p-2 text-emerald-600">
-              <Building2 className="h-4 w-4" />
-            </div>
+            <Building2 className="h-4 w-4 text-amber-700/70" />
           </div>
-          <p className="mt-3 text-3xl font-extrabold tracking-tight text-slate-900">
+          <p className="mt-3 text-3xl font-extrabold tracking-tight tabular-nums text-stone-900">
             {overview?.total_churches ?? 0}
           </p>
-          <p className="mt-1 text-xs text-slate-500">Across NEMD circuits</p>
+          <p className="mt-1 text-xs text-stone-500">Across NEMD circuits</p>
         </div>
 
         <div className="fi-card p-5">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+            <span className="text-xs font-semibold uppercase tracking-wider text-stone-500">
               Top Church
             </span>
-            <div className="rounded-lg bg-rose-50 p-2 text-rose-600">
-              <Award className="h-4 w-4" />
-            </div>
+            <Award className="h-4 w-4 text-amber-700/70" />
           </div>
           {overview?.top_church ? (
             <>
               <p
-                className="mt-3 truncate text-base font-bold text-slate-900"
+                className="mt-3 truncate text-base font-bold text-stone-900"
                 title={overview.top_church.church_name}
               >
                 {overview.top_church.church_name}
@@ -277,7 +266,7 @@ export const DashboardPage: React.FC = () => {
               </p>
             </>
           ) : (
-            <p className="mt-3 text-sm text-slate-400">No delegates yet</p>
+            <p className="mt-3 text-sm text-stone-400">No delegates yet</p>
           )}
         </div>
       </div>
@@ -508,36 +497,93 @@ export const DashboardPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Category & Role Breakdown Strip */}
+      {/* Category & Role Breakdown Strip — Clean Minimal Progress Rows */}
       {overview && (
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-          <div className="fi-card p-5">
-            <h3 className="text-sm font-bold text-slate-900">Age Category Breakdown</h3>
-            <div className="mt-3.5 grid grid-cols-2 gap-3">
-              {overview.age_categories.map((cat) => (
-                <div
-                  key={cat.category}
-                  className="flex items-center justify-between rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-2.5"
-                >
-                  <AgeCategoryBadge category={cat.category} />
-                  <span className="text-base font-bold text-slate-900">{cat.count}</span>
-                </div>
-              ))}
+          <div className="fi-card p-6">
+            <div className="flex items-baseline justify-between border-b border-stone-100 pb-3">
+              <h3 className="text-sm font-bold text-stone-900">Age Category Breakdown</h3>
+              <span className="text-xs text-stone-400 tabular-nums">
+                {overview.total_delegates} total
+              </span>
+            </div>
+            <div className="mt-4 space-y-3.5">
+              {overview.age_categories.map((cat) => {
+                const pct =
+                  overview.total_delegates > 0
+                    ? Math.round((cat.count / overview.total_delegates) * 100)
+                    : 0;
+                const rangeMap: Record<string, string> = {
+                  Children: 'Under 12',
+                  'Young Teens': '12 – 17',
+                  'Young People': '18 – 30',
+                  Adults: '31+',
+                };
+                return (
+                  <div key={cat.category} className="space-y-1.5">
+                    <div className="flex items-baseline justify-between text-sm">
+                      <div className="flex items-baseline gap-2">
+                        <span className="font-medium text-stone-800">{cat.category}</span>
+                        {rangeMap[cat.category] && (
+                          <span className="text-xs text-stone-400">
+                            {rangeMap[cat.category]}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-baseline gap-2 tabular-nums">
+                        <span className="font-semibold text-stone-900">{cat.count}</span>
+                        <span className="w-8 text-right text-xs text-stone-400">
+                          {pct}%
+                        </span>
+                      </div>
+                    </div>
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-stone-100">
+                      <div
+                        className="h-full rounded-full bg-amber-600/85 transition-all duration-500"
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
 
-          <div className="fi-card p-5">
-            <h3 className="text-sm font-bold text-slate-900">Role Breakdown</h3>
-            <div className="mt-3.5 flex flex-wrap gap-2.5">
-              {overview.roles.map((r) => (
-                <div
-                  key={r.role}
-                  className="flex items-center gap-2 rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-2"
-                >
-                  <RoleBadge role={r.role} />
-                  <span className="text-sm font-bold text-slate-900">{r.count}</span>
-                </div>
-              ))}
+          <div className="fi-card p-6">
+            <div className="flex items-baseline justify-between border-b border-stone-100 pb-3">
+              <h3 className="text-sm font-bold text-stone-900">Role Breakdown</h3>
+              <span className="text-xs text-stone-400 tabular-nums">
+                {overview.total_delegates} total
+              </span>
+            </div>
+            <div className="mt-4 space-y-3.5">
+              {overview.roles.map((r) => {
+                const pct =
+                  overview.total_delegates > 0
+                    ? Math.round((r.count / overview.total_delegates) * 100)
+                    : 0;
+                return (
+                  <div key={r.role} className="space-y-1.5">
+                    <div className="flex items-baseline justify-between text-sm">
+                      <span className="font-medium text-stone-800">
+                        {formatRoleLabel(r.role)}
+                      </span>
+                      <div className="flex items-baseline gap-2 tabular-nums">
+                        <span className="font-semibold text-stone-900">{r.count}</span>
+                        <span className="w-8 text-right text-xs text-stone-400">
+                          {pct}%
+                        </span>
+                      </div>
+                    </div>
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-stone-100">
+                      <div
+                        className="h-full rounded-full bg-[#8f500d]/85 transition-all duration-500"
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
         </div>
