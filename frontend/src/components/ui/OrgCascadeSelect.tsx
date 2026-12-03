@@ -118,18 +118,52 @@ export const OrgCascadeSelect: React.FC<OrgCascadeSelectProps> = ({
     };
   }, [mode]);
 
-  // Preload all churches for instant quick-search in auth mode
+  // Preload all churches for instant quick-search (both auth and public modes)
   useEffect(() => {
-    if (!enableQuickSearch || mode !== 'auth') return;
+    if (!enableQuickSearch) return;
     let active = true;
-    api.churches
-      .list()
-      .then((res) => {
-        if (active) setAllChurches(res);
-      })
-      .catch(() => {
-        if (active) setAllChurches([]);
-      });
+    if (mode === 'auth') {
+      api.churches
+        .list()
+        .then((res) => {
+          if (active) setAllChurches(res);
+        })
+        .catch(() => {
+          if (active) setAllChurches([]);
+        });
+    } else {
+      Promise.all([
+        api.public.getZones(),
+        api.public.getCircuits(),
+        api.public.getChurches(),
+      ])
+        .then(([pubZones, pubCircuits, pubChurches]) => {
+          if (!active) return;
+          const zoneById = new Map(pubZones.map((z) => [z.id, z]));
+          const circuitById = new Map(pubCircuits.map((c) => [c.id, c]));
+          const mapped: Church[] = pubChurches.map((ch) => {
+            const circuit = circuitById.get(ch.circuit_id);
+            const zone = circuit ? zoneById.get(circuit.zone_id) : undefined;
+            return {
+              id: ch.id,
+              church_name: ch.church_name,
+              circuit_id: ch.circuit_id,
+              circuit_name: circuit?.circuit_name || '',
+              zone_id: zone?.id || circuit?.zone_id || 0,
+              zone_name: zone?.zone_name || '',
+              delegates_count: 0,
+              contribution_paid: false,
+              contribution_amount: null,
+              contribution_paid_at: null,
+              contribution_notes: null,
+            };
+          });
+          setAllChurches(mapped);
+        })
+        .catch(() => {
+          if (active) setAllChurches([]);
+        });
+    }
     return () => {
       active = false;
     };
@@ -277,7 +311,7 @@ export const OrgCascadeSelect: React.FC<OrgCascadeSelectProps> = ({
   return (
     <div className="space-y-4">
       {/* Instant Church Quick-Search */}
-      {enableQuickSearch && mode === 'auth' && (
+      {enableQuickSearch && (
         <div ref={searchWrapRef} className="relative">
           <div className="relative">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />

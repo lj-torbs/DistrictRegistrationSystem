@@ -900,7 +900,7 @@ export const PreRegistrationsPage: React.FC = () => {
                 type="number"
                 step="0.01"
                 min={0}
-                placeholder="500.00"
+                placeholder="720.00"
                 className="fi-input"
                 value={form.amount_paid}
                 onChange={(e) => setForm((p) => ({ ...p, amount_paid: e.target.value }))}

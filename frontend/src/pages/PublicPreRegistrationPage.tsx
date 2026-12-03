@@ -17,7 +17,6 @@ import type { DelegateRole, EventSettings, PreRegistration } from '../types';
 import { DELEGATE_ROLES } from '../types';
 import { OrgCascadeSelect } from '../components/ui/OrgCascadeSelect';
 import { CustomSelect } from '../components/ui/CustomSelect';
-import { AgeCategoryBadge } from '../components/ui/Badges';
 import { computeAgeCategory, formatCurrency, formatFullName } from '../utils/format';
 
 export const PublicPreRegistrationPage: React.FC = () => {
@@ -55,6 +54,9 @@ export const PublicPreRegistrationPage: React.FC = () => {
 
   const preRegFee = eventSettings?.pre_reg_fee ?? 720;
   const onsiteFee = eventSettings?.onsite_fee ?? 750;
+  const eventName = eventSettings?.event_name || 'SIDLAK 2026';
+  const eventTagline =
+    eventSettings?.event_tagline || "Radiating Christ's Light in Every Season";
 
   const handleFileSelect = (file: File | null) => {
     if (proofPreviewUrl) {
@@ -153,19 +155,20 @@ export const PublicPreRegistrationPage: React.FC = () => {
       {/* Top Navbar */}
       <header className="sticky top-0 z-20 border-b border-amber-200/80 bg-white/90 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-4xl items-center justify-between px-4 sm:px-6">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#6e3b09] via-[#a85e0d] to-[#d98b1a] font-display text-lg font-bold text-white shadow-sm">
-              S
-            </div>
+          <div className="flex items-center gap-3">
+            <img
+              src="/nemd-logo.png"
+              alt="NEMD Alliance Youth Official Logo"
+              className="h-10 w-10 shrink-0 rounded-full object-contain drop-shadow-sm"
+            />
             <div>
-              <div className="flex items-baseline gap-1">
+              <div className="flex items-baseline gap-1.5">
                 <span className="font-display text-base font-extrabold tracking-wide text-[#5a3208]">
-                  SIDLAK
+                  {eventName}
                 </span>
-                <span className="text-xs font-extrabold text-amber-600">2026</span>
               </div>
               <div className="text-[11px] font-medium text-amber-900/70">
-                NEMD Youth Convention Pre-Registration
+                NEMD Alliance Youth • Online Pre-Registration
               </div>
             </div>
           </div>
@@ -184,15 +187,22 @@ export const PublicPreRegistrationPage: React.FC = () => {
         {submitted ? (
           /* Success Screen */
           <div className="fi-card overflow-hidden">
-            <div className="bg-gradient-to-r from-emerald-600 to-emerald-700 px-6 py-8 text-center text-white sm:px-8">
-              <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-white/20 backdrop-blur-sm">
-                <CheckCircle2 className="h-8 w-8 text-white" />
+            <div className="bg-gradient-to-r from-[#5a3006] via-[#87490b] to-[#b86910] px-6 py-8 text-center text-white sm:px-8">
+              <div className="mx-auto mb-3 flex items-center justify-center gap-3">
+                <img
+                  src="/nemd-logo.png"
+                  alt="NEMD Alliance Youth"
+                  className="h-14 w-14 rounded-full bg-white/95 p-0.5 shadow-md"
+                />
+                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-emerald-500/90 shadow-md">
+                  <CheckCircle2 className="h-7 w-7 text-white" />
+                </div>
               </div>
-              <h1 className="text-2xl font-extrabold tracking-tight">
+              <h1 className="font-display text-2xl font-extrabold tracking-wide">
                 Pre-Registration Submitted!
               </h1>
-              <p className="mt-1.5 text-sm text-emerald-100">
-                Thank you for registering for the NEMD District Gathering. Our registration team will review and verify your submission.
+              <p className="mt-1.5 text-sm text-amber-100/95">
+                Thank you for registering for {eventName}. Our NEMD registration team will review and verify your submission.
               </p>
             </div>
 
@@ -256,27 +266,34 @@ export const PublicPreRegistrationPage: React.FC = () => {
         ) : (
           /* Registration Form */
           <div className="space-y-6">
-            {/* SIDLAK 2026 Hero Banner */}
+            {/* Official Hero Banner (Full Uncropped 1024x379 Ratio) */}
             <div className="overflow-hidden rounded-2xl border border-amber-300/80 bg-white shadow-lg shadow-amber-900/10">
-              <div className="relative">
+              <div className="relative bg-[#2b1706]">
                 <img
                   src="/sidlak-2026-banner.jpg"
-                  alt="SIDLAK 2026 — Radiating Christ's Light in Every Season"
-                  className="h-48 w-full object-cover sm:h-60"
+                  alt={`${eventName} — ${eventTagline}`}
+                  className="aspect-[1024/379] w-full object-cover"
                 />
                 <div className="h-1.5 w-full bg-gradient-to-r from-[#8f4e0c] via-[#e59e1c] to-[#fef08a]" />
               </div>
-              <div className="flex flex-col justify-between gap-2 bg-gradient-to-r from-[#fffdf7] via-amber-50/40 to-white px-6 py-5 sm:flex-row sm:items-center sm:px-8">
-                <div>
-                  <span className="inline-flex items-center rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-amber-900 ring-1 ring-inset ring-amber-400/50">
-                    Official Online Pre-Registration
-                  </span>
-                  <h1 className="mt-1.5 font-display text-xl font-extrabold tracking-wide text-[#4f2c09] sm:text-2xl">
-                    Delegate Pre-Registration Form
-                  </h1>
-                  <p className="mt-1 text-sm text-stone-600">
-                    Complete your church assignment, personal details, and GCash receipt below. No login required.
-                  </p>
+              <div className="flex flex-col justify-between gap-4 bg-gradient-to-r from-[#fffdf7] via-amber-50/40 to-white px-6 py-5 sm:flex-row sm:items-center sm:px-8">
+                <div className="flex items-start gap-4">
+                  <img
+                    src="/nemd-logo.png"
+                    alt="NEMD Alliance Youth"
+                    className="hidden h-14 w-14 shrink-0 rounded-full object-contain drop-shadow-sm sm:block"
+                  />
+                  <div>
+                    <span className="inline-flex items-center rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-amber-900 ring-1 ring-inset ring-amber-400/50">
+                      Official Online Pre-Registration
+                    </span>
+                    <h1 className="mt-1.5 font-display text-xl font-extrabold tracking-wide text-[#4f2c09] sm:text-2xl">
+                      Delegate Pre-Registration Form
+                    </h1>
+                    <p className="mt-1 text-sm text-stone-600">
+                      Complete your church assignment, personal details, and GCash receipt below. No login required.
+                    </p>
+                  </div>
                 </div>
                 <div className="shrink-0 rounded-xl border border-amber-200 bg-white px-4 py-2.5 text-left sm:text-right">
                   <p className="text-[10px] font-bold uppercase tracking-wider text-amber-800/75">
@@ -322,6 +339,8 @@ export const PublicPreRegistrationPage: React.FC = () => {
                   circuitId={org.circuitId}
                   churchId={org.churchId}
                   onChange={setOrg}
+                  enableQuickSearch
+                  showZonePills
                   required
                 />
               </div>
@@ -422,9 +441,9 @@ export const PublicPreRegistrationPage: React.FC = () => {
                           onChange={(e) => setAge(e.target.value)}
                         />
                         {age && Number(age) > 0 && (
-                          <div className="shrink-0">
-                            <AgeCategoryBadge category={computeAgeCategory(Number(age))} />
-                          </div>
+                          <span className="shrink-0 text-xs font-medium text-stone-500">
+                            {computeAgeCategory(Number(age))}
+                          </span>
                         )}
                       </div>
                     </div>

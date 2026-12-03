@@ -144,9 +144,11 @@ export const Layout: React.FC = () => {
           className="flex items-center gap-2.5 overflow-hidden"
           onClick={() => setMobileOpen(false)}
         >
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#6e3b09] via-[#a85e0d] to-[#d98b1a] font-display text-lg font-bold text-white shadow-sm shadow-amber-900/20">
-            S
-          </div>
+          <img
+            src="/nemd-logo.png"
+            alt="NEMD Alliance Youth"
+            className="h-9 w-9 shrink-0 rounded-full object-contain drop-shadow-sm"
+          />
           {(!collapsed || isMobile) && (
             <div className="min-w-0">
               <div className="flex items-baseline gap-1 truncate">
@@ -156,7 +158,7 @@ export const Layout: React.FC = () => {
                 <span className="text-xs font-extrabold text-amber-600">2026</span>
               </div>
               <div className="truncate text-[10px] font-semibold uppercase tracking-wider text-amber-800/70">
-                NEMD Youth Convention
+                NEMD Alliance Youth
               </div>
             </div>
           )}
