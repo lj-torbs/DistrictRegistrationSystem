@@ -1,0 +1,332 @@
+import type {
+  AgeChartResponse,
+  AnalyticsOverview,
+  ApprovePreRegistrationResponse,
+  AuthResponse,
+  Church,
+  Circuit,
+  CsvImportResult,
+  Delegate,
+  DelegateBatchPayload,
+  DelegateBatchResponse,
+  DelegateCreate,
+  DelegateUpdate,
+  PaginatedResponse,
+  PreRegistration,
+  PreRegistrationCreate,
+  PreRegistrationUpdate,
+  PublicChurch,
+  PublicCircuit,
+  PublicZone,
+  User,
+  Zone,
+  ZoneChartResponse,
+} from '../types';
+
+export const TOKEN_STORAGE_KEY = 'zoneid_access_token';
+
+export class ApiError extends Error {
+  status: number;
+  detail: unknown;
+
+  constructor(status: number, message: string, detail?: unknown) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.detail = detail;
+  }
+}
+
+let unauthorizedHandler: (() => void) | null = null;
+
+export function setUnauthorizedHandler(handler: (() => void) | null) {
+  unauthorizedHandler = handler;
+}
+
+export function getStoredToken(): string | null {
+  return localStorage.getItem(TOKEN_STORAGE_KEY);
+}
+
+export function setStoredToken(token: string | null) {
+  if (token) {
+    localStorage.setItem(TOKEN_STORAGE_KEY, token);
+  } else {
+    localStorage.removeItem(TOKEN_STORAGE_KEY);
+  }
+}
+
+function buildQuery(params?: Record<string, string | number | boolean | null | undefined>): string {
+  if (!params) return '';
+  const sp = new URLSearchParams();
+  Object.entries(params).forEach(([key, value]) => {
+    if (value !== undefined && value !== null && value !== '') {
+      sp.set(key, String(value));
+    }
+  });
+  const qs = sp.toString();
+  return qs ? `?${qs}` : '';
+}
+
+async function parseErrorResponse(res: Response): Promise<ApiError> {
+  let detail: unknown = null;
+  let message = `Request failed (${res.status})`;
+
+  try {
+    const contentType = res.headers.get('content-type') || '';
+    if (contentType.includes('application/json')) {
+      const data = await res.json();
+      detail = data?.detail ?? data;
+      if (typeof data?.detail === 'string') {
+        message = data.detail;
+      } else if (Array.isArray(data?.detail)) {
+        message = data.detail
+          .map((item: { loc?: (string | number)[]; msg?: string }) => {
+            const field = item.loc ? item.loc[item.loc.length - 1] : '';
+            return field ? `${field}: ${item.msg}` : item.msg || 'Validation error';
+          })
+          .join('; ');
+      } else if (typeof data?.message === 'string') {
+        message = data.message;
+      }
+    } else {
+      const text = await res.text();
+      if (text) message = text.slice(0, 200);
+    }
+  } catch {
+    // keep default message
+  }
+
+  return new ApiError(res.status, message, detail);
+}
+
+async function request<T>(
+  path: string,
+  options: {
+    method?: string;
+    body?: unknown;
+    isFormData?: boolean;
+    auth?: boolean;
+    responseType?: 'json' | 'blob' | 'void';
+  } = {}
+): Promise<T> {
+  const {
+    method = 'GET',
+    body,
+    isFormData = false,
+    auth = true,
+    responseType = 'json',
+  } = options;
+
+  const headers: Record<string, string> = {};
+  if (auth) {
+    const token = getStoredToken();
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`;
+    }
+  }
+  if (body !== undefined && !isFormData) {
+    headers['Content-Type'] = 'application/json';
+  }
+
+  const res = await fetch(`/api${path}`, {
+    method,
+    headers,
+    body:
+      body === undefined
+        ? undefined
+        : isFormData
+          ? (body as FormData)
+          : JSON.stringify(body),
+  });
+
+  if (!res.ok) {
+    const err = await parseErrorResponse(res);
+    if (res.status === 401 && auth && unauthorizedHandler) {
+      unauthorizedHandler();
+    }
+    throw err;
+  }
+
+  if (responseType === 'void' || res.status === 204) {
+    return undefined as T;
+  }
+  if (responseType === 'blob') {
+    return (await res.blob()) as T;
+  }
+  return (await res.json()) as T;
+}
+
+export const api = {
+  // Auth
+  auth: {
+    login: (email: string, password: string) =>
+      request<AuthResponse>('/auth/login', {
+        method: 'POST',
+        body: { email, password },
+        auth: false,
+      }),
+    register: (name: string, email: string, password: string) =>
+      request<AuthResponse>('/auth/register', {
+        method: 'POST',
+        body: { name, email, password },
+        auth: false,
+      }),
+    me: () => request<User>('/auth/me'),
+  },
+
+  // Public (no auth)
+  public: {
+    getZones: () => request<PublicZone[]>('/public/zones', { auth: false }),
+    getCircuits: (zone_id?: number | string) =>
+      request<PublicCircuit[]>(`/public/circuits${buildQuery({ zone_id })}`, { auth: false }),
+    getChurches: (circuit_id?: number | string) =>
+      request<PublicChurch[]>(`/public/churches${buildQuery({ circuit_id })}`, { auth: false }),
+    createPreRegistration: (formData: FormData) =>
+      request<PreRegistration>('/public/pre-registrations', {
+        method: 'POST',
+        body: formData,
+        isFormData: true,
+        auth: false,
+      }),
+  },
+
+  // Zones
+  zones: {
+    list: (search?: string) => request<Zone[]>(`/zones${buildQuery({ search })}`),
+    create: (zone_name: string) =>
+      request<Zone>('/zones', { method: 'POST', body: { zone_name } }),
+    update: (id: number, zone_name: string) =>
+      request<Zone>(`/zones/${id}`, { method: 'PUT', body: { zone_name } }),
+    delete: (id: number) =>
+      request<void>(`/zones/${id}`, { method: 'DELETE', responseType: 'void' }),
+  },
+
+  // Circuits
+  circuits: {
+    list: (params?: { zone_id?: number | string; search?: string }) =>
+      request<Circuit[]>(`/circuits${buildQuery(params)}`),
+    create: (data: { circuit_name: string; zone_id: number }) =>
+      request<Circuit>('/circuits', { method: 'POST', body: data }),
+    update: (id: number, data: { circuit_name: string; zone_id: number }) =>
+      request<Circuit>(`/circuits/${id}`, { method: 'PUT', body: data }),
+    delete: (id: number) =>
+      request<void>(`/circuits/${id}`, { method: 'DELETE', responseType: 'void' }),
+  },
+
+  // Churches
+  churches: {
+    list: (params?: { circuit_id?: number | string; zone_id?: number | string; search?: string }) =>
+      request<Church[]>(`/churches${buildQuery(params)}`),
+    create: (data: { church_name: string; circuit_id: number }) =>
+      request<Church>('/churches', { method: 'POST', body: data }),
+    update: (id: number, data: { church_name: string; circuit_id: number }) =>
+      request<Church>(`/churches/${id}`, { method: 'PUT', body: data }),
+    delete: (id: number) =>
+      request<void>(`/churches/${id}`, { method: 'DELETE', responseType: 'void' }),
+  },
+
+  // Delegates
+  delegates: {
+    list: (params?: {
+      search?: string;
+      zone_id?: number | string;
+      circuit_id?: number | string;
+      church_id?: number | string;
+      role?: string;
+      is_pk?: boolean | string;
+      page?: number;
+      page_size?: number;
+    }) => request<PaginatedResponse<Delegate>>(`/delegates${buildQuery(params)}`),
+
+    byIds: (ids: number[]) =>
+      request<Delegate[]>(`/delegates/by-ids${buildQuery({ ids: ids.join(',') })}`),
+
+    get: (id: number) => request<Delegate>(`/delegates/${id}`),
+
+    create: (data: DelegateCreate) =>
+      request<Delegate>('/delegates', { method: 'POST', body: data }),
+
+    createBatch: (data: DelegateBatchPayload) =>
+      request<DelegateBatchResponse>('/delegates/batch', { method: 'POST', body: data }),
+
+    update: (id: number, data: DelegateUpdate) =>
+      request<Delegate>(`/delegates/${id}`, { method: 'PUT', body: data }),
+
+    delete: (id: number) =>
+      request<void>(`/delegates/${id}`, { method: 'DELETE', responseType: 'void' }),
+
+    bulkDelete: (ids: number[]) =>
+      request<{ deleted: number }>('/delegates/bulk-delete', {
+        method: 'POST',
+        body: { ids },
+      }),
+
+    exportXlsx: (params?: {
+      zone_id?: number | string;
+      circuit_id?: number | string;
+      church_id?: number | string;
+      role?: string;
+    }) =>
+      request<Blob>(`/delegates/export/xlsx${buildQuery(params)}`, {
+        responseType: 'blob',
+      }),
+
+    downloadIdCard: (id: number) =>
+      request<Blob>(`/delegates/${id}/id-card`, { responseType: 'blob' }),
+
+    downloadBulkIdCards: (ids: number[]) =>
+      request<Blob>('/delegates/bulk-id-cards', {
+        method: 'POST',
+        body: { ids },
+        responseType: 'blob',
+      }),
+  },
+
+  // Pre-Registrations (Admin)
+  preRegistrations: {
+    list: (params?: {
+      search?: string;
+      status?: string;
+      zone_id?: number | string;
+      circuit_id?: number | string;
+      church_id?: number | string;
+      page?: number;
+      page_size?: number;
+    }) => request<PaginatedResponse<PreRegistration>>(`/pre-registrations${buildQuery(params)}`),
+
+    create: (data: PreRegistrationCreate) =>
+      request<PreRegistration>('/pre-registrations', { method: 'POST', body: data }),
+
+    update: (id: number, data: PreRegistrationUpdate) =>
+      request<PreRegistration>(`/pre-registrations/${id}`, { method: 'PUT', body: data }),
+
+    delete: (id: number) =>
+      request<void>(`/pre-registrations/${id}`, { method: 'DELETE', responseType: 'void' }),
+
+    approve: (id: number) =>
+      request<ApprovePreRegistrationResponse>(`/pre-registrations/${id}/approve`, {
+        method: 'POST',
+      }),
+
+    importCsv: (file: File) => {
+      const formData = new FormData();
+      formData.append('file', file);
+      return request<CsvImportResult>('/pre-registrations/import-csv', {
+        method: 'POST',
+        body: formData,
+        isFormData: true,
+      });
+    },
+
+    downloadCsvTemplate: () =>
+      request<Blob>('/pre-registrations/csv-template', { responseType: 'blob' }),
+  },
+
+  // Analytics
+  analytics: {
+    overview: () => request<AnalyticsOverview>('/analytics/overview'),
+    zoneChart: (role?: string) =>
+      request<ZoneChartResponse>(`/analytics/zone-chart${buildQuery({ role })}`),
+    ageChart: () => request<AgeChartResponse>('/analytics/age-chart'),
+  },
+};

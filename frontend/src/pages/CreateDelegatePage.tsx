@@ -1,0 +1,1492 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import {
+  AlertCircle,
+  AlertTriangle,
+  ArrowLeft,
+  Building2,
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Copy,
+  History,
+  LayoutGrid,
+  Plus,
+  Sparkles,
+  Table2,
+  Trash2,
+  User,
+  UserPlus,
+  Users,
+} from 'lucide-react';
+import { api, ApiError } from '../api/client';
+import type { DelegateRole } from '../types';
+import { DELEGATE_ROLES } from '../types';
+import {
+  OrgCascadeSelect,
+  type OrgSelectionMeta,
+} from '../components/ui/OrgCascadeSelect';
+import { CustomSelect } from '../components/ui/CustomSelect';
+import { AgeCategoryBadge, PkBadge, RoleBadge } from '../components/ui/Badges';
+import { LiveIdCardPreview } from '../components/delegates/LiveIdCardPreview';
+import { useToast } from '../context/ToastContext';
+import { computeAgeCategory } from '../utils/format';
+
+interface DelegateDraft {
+  key: string;
+  first_name: string;
+  last_name: string;
+  middle_name: string;
+  suffix: string;
+  nickname: string;
+  age: string;
+  role: DelegateRole;
+  is_pk: boolean;
+  concerns: string;
+  collapsed?: boolean;
+}
+
+interface SavedLastOrg {
+  zoneId: string;
+  circuitId: string;
+  churchId: string;
+  zoneName: string;
+  circuitName: string;
+  churchName: string;
+}
+
+const LAST_ORG_STORAGE_KEY = 'zoneid_last_selected_org';
+const SUFFIX_OPTIONS = ['', 'Jr.', 'Sr.', 'II', 'III', 'IV', 'V'];
+const CONCERN_CHIPS = ['NA', 'Asthma', 'Food Allergy', 'Hypertension', 'Maintenance Meds'];
+
+function createEmptyDraft(defaults?: Partial<Omit<DelegateDraft, 'key'>>): DelegateDraft {
+  return {
+    key: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    first_name: '',
+    last_name: '',
+    middle_name: '',
+    suffix: '',
+    nickname: '',
+    age: '',
+    role: 'delegate',
+    is_pk: false,
+    concerns: '',
+    collapsed: false,
+    ...defaults,
+  };
+}
+
+function isDraftEmpty(d: DelegateDraft): boolean {
+  return (
+    !d.first_name.trim() &&
+    !d.last_name.trim() &&
+    !d.middle_name.trim() &&
+    !d.nickname.trim() &&
+    !d.age.trim()
+  );
+}
+
+function isDraftValid(d: DelegateDraft): boolean {
+  const ageNum = Number(d.age);
+  return (
+    Boolean(d.first_name.trim()) &&
+    Boolean(d.last_name.trim()) &&
+    Boolean(d.age.trim()) &&
+    ageNum >= 1 &&
+    ageNum <= 120
+  );
+}
+
+function normalizedIdentity(d: DelegateDraft): string {
+  if (!d.first_name.trim() || !d.last_name.trim()) return '';
+  return `${d.last_name.trim().toLowerCase()}|${d.first_name.trim().toLowerCase()}|${d.suffix.trim().toLowerCase()}`;
+}
+
+function loadLastOrg(): SavedLastOrg | null {
+  try {
+    const raw = localStorage.getItem(LAST_ORG_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as SavedLastOrg;
+    if (parsed.zoneId && parsed.circuitId && parsed.churchId && parsed.churchName) {
+      return parsed;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export const CreateDelegatePage: React.FC = () => {
+  const navigate = useNavigate();
+  const toast = useToast();
+
+  const [mode, setMode] = useState<'individual' | 'group'>('individual');
+  const [groupView, setGroupView] = useState<'cards' | 'table'>('cards');
+  const [org, setOrg] = useState({ zoneId: '', circuitId: '', churchId: '' });
+  const [orgMeta, setOrgMeta] = useState<OrgSelectionMeta>({
+    zoneName: '',
+    circuitName: '',
+    churchName: '',
+  });
+  const [lastOrg, setLastOrg] = useState<SavedLastOrg | null>(() => loadLastOrg());
+
+  const [single, setSingle] = useState<DelegateDraft>(() => createEmptyDraft());
+  const [group, setGroup] = useState<DelegateDraft[]>(() => [
+    createEmptyDraft(),
+    createEmptyDraft(),
+  ]);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitAction, setSubmitAction] = useState<'summary' | 'another'>('summary');
+  const [sessionCount, setSessionCount] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+
+  const singleFirstNameRef = useRef<HTMLInputElement>(null);
+
+  const orgReady = Boolean(org.zoneId && org.circuitId && org.churchId);
+
+  const handleMetaChange = useCallback((meta: OrgSelectionMeta) => {
+    setOrgMeta((prev) =>
+      prev.zoneName === meta.zoneName &&
+      prev.circuitName === meta.circuitName &&
+      prev.churchName === meta.churchName
+        ? prev
+        : meta
+    );
+  }, []);
+
+  const persistLastOrg = useCallback(() => {
+    if (!orgReady || !orgMeta.churchName) return;
+    const payload: SavedLastOrg = {
+      zoneId: org.zoneId,
+      circuitId: org.circuitId,
+      churchId: org.churchId,
+      zoneName: orgMeta.zoneName,
+      circuitName: orgMeta.circuitName,
+      churchName: orgMeta.churchName,
+    };
+    try {
+      localStorage.setItem(LAST_ORG_STORAGE_KEY, JSON.stringify(payload));
+      setLastOrg(payload);
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [org, orgMeta, orgReady]);
+
+  const updateGroupItem = (
+    key: string,
+    patch: Partial<Omit<DelegateDraft, 'key'>>
+  ) => {
+    setGroup((prev) =>
+      prev.map((item) => (item.key === key ? { ...item, ...patch } : item))
+    );
+  };
+
+  const addGroupItems = useCallback((count = 1) => {
+    setGroup((prev) => [
+      ...prev,
+      ...Array.from({ length: count }, () => createEmptyDraft()),
+    ]);
+  }, []);
+
+  const duplicateGroupItem = (item: DelegateDraft) => {
+    const clone = createEmptyDraft({
+      last_name: item.last_name,
+      role: item.role,
+      is_pk: item.is_pk,
+      concerns: item.concerns,
+    });
+    setGroup((prev) => {
+      const idx = prev.findIndex((i) => i.key === item.key);
+      if (idx === -1) return [...prev, clone];
+      const next = [...prev];
+      next.splice(idx + 1, 0, clone);
+      return next;
+    });
+    toast.info('Row cloned', 'Copied last name, role, and concerns for quick family entry.');
+  };
+
+  const removeGroupItem = (key: string) => {
+    setGroup((prev) => (prev.length > 1 ? prev.filter((i) => i.key !== key) : prev));
+  };
+
+  const clearEmptyGroupRows = () => {
+    setGroup((prev) => {
+      const nonEmpty = prev.filter((i) => !isDraftEmpty(i));
+      return nonEmpty.length > 0 ? nonEmpty : [createEmptyDraft()];
+    });
+  };
+
+  // Keyboard shortcut: Ctrl+Enter adds a delegate row in Group mode
+  useEffect(() => {
+    if (mode !== 'group') return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        e.preventDefault();
+        addGroupItems(1);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mode, addGroupItems]);
+
+  // Detect duplicate delegates inside the current group batch
+  const duplicateKeys = useMemo(() => {
+    const seen = new Map<string, string[]>();
+    for (const item of group) {
+      const id = normalizedIdentity(item);
+      if (!id) continue;
+      const arr = seen.get(id) || [];
+      arr.push(item.key);
+      seen.set(id, arr);
+    }
+    const dups = new Set<string>();
+    for (const keys of seen.values()) {
+      if (keys.length > 1) {
+        keys.forEach((k) => dups.add(k));
+      }
+    }
+    return dups;
+  }, [group]);
+
+  // Live batch telemetry
+  const batchStats = useMemo(() => {
+    const valid = group.filter(isDraftValid);
+    const empty = group.filter(isDraftEmpty);
+    const pkCount = group.filter((d) => d.is_pk).length;
+    const pastors = group.filter((d) => d.role === 'pastor').length;
+    return {
+      total: group.length,
+      validCount: valid.length,
+      emptyCount: empty.length,
+      pkCount,
+      pastors,
+      duplicateCount: duplicateKeys.size,
+    };
+  }, [group, duplicateKeys]);
+
+  const singleValid = isDraftValid(single);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+
+    if (!orgReady) {
+      setError('Please assign a Zone, Circuit, and Church in Step 1 first.');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
+    if (mode === 'group') {
+      if (duplicateKeys.size > 0) {
+        setError(
+          'Your batch contains duplicate delegate names. Please resolve highlighted rows before submitting.'
+        );
+        return;
+      }
+      const nonEmpty = group.filter((d) => !isDraftEmpty(d));
+      if (nonEmpty.length === 0) {
+        setError('Please enter at least one delegate before submitting.');
+        return;
+      }
+      const invalidIdx = nonEmpty.findIndex((d) => !isDraftValid(d));
+      if (invalidIdx !== -1) {
+        setError(
+          `Delegate #${invalidIdx + 1} is missing required fields (First Name, Last Name, and valid Age).`
+        );
+        return;
+      }
+    }
+
+    setSubmitting(true);
+    try {
+      persistLastOrg();
+
+      if (mode === 'individual') {
+        const created = await api.delegates.create({
+          zone_id: Number(org.zoneId),
+          circuit_id: Number(org.circuitId),
+          church_id: Number(org.churchId),
+          first_name: single.first_name.trim(),
+          last_name: single.last_name.trim(),
+          middle_name: single.middle_name.trim() || null,
+          suffix: single.suffix.trim(),
+          nickname: single.nickname.trim() || null,
+          age: Number(single.age),
+          role: single.role,
+          is_pk: single.is_pk,
+          concerns: single.concerns.trim() || 'NA',
+        });
+
+        if (submitAction === 'another') {
+          setSessionCount((c) => c + 1);
+          toast.success(
+            'Saved! Ready for next delegate',
+            `${created.first_name} ${created.last_name} registered under ${orgMeta.churchName || 'selected church'}.`
+          );
+          setSingle(createEmptyDraft());
+          setTimeout(() => singleFirstNameRef.current?.focus(), 40);
+        } else {
+          toast.success(
+            'Delegate registered!',
+            `${created.first_name} ${created.last_name} added.`
+          );
+          navigate(`/delegates/summary?ids=${created.id}`);
+        }
+      } else {
+        const activeRows = group.filter((d) => !isDraftEmpty(d));
+        const res = await api.delegates.createBatch({
+          zone_id: Number(org.zoneId),
+          circuit_id: Number(org.circuitId),
+          church_id: Number(org.churchId),
+          delegates: activeRows.map((d) => ({
+            first_name: d.first_name.trim(),
+            last_name: d.last_name.trim(),
+            middle_name: d.middle_name.trim() || null,
+            suffix: d.suffix.trim(),
+            nickname: d.nickname.trim() || null,
+            age: Number(d.age),
+            role: d.role,
+            is_pk: d.is_pk,
+            concerns: d.concerns.trim() || 'NA',
+          })),
+        });
+        const ids = res.created.map((d) => d.id).join(',');
+        toast.success(
+          'Group delegation registered!',
+          `Successfully registered ${res.count} delegate(s) for ${orgMeta.churchName || 'selected church'}.`
+        );
+        navigate(`/delegates/summary?ids=${ids}`);
+      }
+    } catch (err) {
+      const msg =
+        err instanceof ApiError
+          ? err.message
+          : 'Failed to register delegate(s). Please check all fields.';
+      setError(msg);
+      if (err instanceof ApiError && err.status === 409) {
+        toast.error('Duplicate Delegate Detected', msg);
+      } else {
+        toast.error('Registration Error', msg);
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const applyConcernChip = (
+    current: string,
+    chip: string,
+    onPatch: (patch: Partial<Omit<DelegateDraft, 'key'>>) => void
+  ) => {
+    if (chip === 'NA') {
+      onPatch({ concerns: 'NA' });
+      return;
+    }
+    const cleaned = current.trim();
+    if (!cleaned || cleaned.toLowerCase() === 'na') {
+      onPatch({ concerns: chip });
+      return;
+    }
+    const parts = cleaned.split(',').map((p) => p.trim()).filter(Boolean);
+    if (parts.some((p) => p.toLowerCase() === chip.toLowerCase())) {
+      const remaining = parts.filter((p) => p.toLowerCase() !== chip.toLowerCase());
+      onPatch({ concerns: remaining.join(', ') });
+    } else {
+      onPatch({ concerns: [...parts, chip].join(', ') });
+    }
+  };
+
+  const renderStepBadge = (stepNum: number, done: boolean) => (
+    <div
+      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-sm font-extrabold transition ${
+        done
+          ? 'bg-emerald-100 text-emerald-700 ring-1 ring-emerald-600/20'
+          : 'bg-amber-100 text-amber-800 ring-1 ring-amber-600/20'
+      }`}
+    >
+      {done ? <Check className="h-4 w-4" /> : stepNum}
+    </div>
+  );
+
+  return (
+    <div className="space-y-6 pb-24">
+      {/* Page Header */}
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+        <div>
+          <Link
+            to="/delegates"
+            className="mb-2 inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 transition hover:text-amber-600"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Back to Delegates
+          </Link>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">
+              Register Delegates
+            </h1>
+            {sessionCount > 0 && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-600/20">
+                <Sparkles className="h-3 w-3" />
+                {sessionCount} registered this session
+              </span>
+            )}
+          </div>
+          <p className="mt-1 text-sm text-slate-500">
+            Quickly register walk-in delegates individually or batch-enter an entire church delegation.
+          </p>
+        </div>
+
+        {/* Segmented Mode Toggle */}
+        <div className="inline-flex self-start rounded-xl border border-slate-200/90 bg-white p-1 shadow-sm sm:self-auto">
+          <button
+            type="button"
+            onClick={() => {
+              setMode('individual');
+              setError(null);
+            }}
+            className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition ${
+              mode === 'individual'
+                ? 'bg-amber-600 text-white shadow-sm'
+                : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+            }`}
+          >
+            <User className="h-4 w-4" />
+            Individual
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setMode('group');
+              setError(null);
+            }}
+            className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition ${
+              mode === 'group'
+                ? 'bg-amber-600 text-white shadow-sm'
+                : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+            }`}
+          >
+            <Users className="h-4 w-4" />
+            Group Delegation
+            {mode === 'group' && (
+              <span className="rounded-full bg-white/20 px-1.5 py-0.5 text-[11px] font-bold text-white">
+                {group.length}
+              </span>
+            )}
+          </button>
+        </div>
+      </div>
+
+      {/* Error Banner */}
+      {error && (
+        <div className="flex items-start gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3.5 text-sm text-rose-800 shadow-sm">
+          <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-rose-600" />
+          <div className="flex-1">
+            <p className="font-semibold">Unable to complete registration</p>
+            <p className="mt-0.5 text-rose-700">{error}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setError(null)}
+            className="text-xs font-semibold text-rose-500 hover:text-rose-700"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      <form id="register-delegates-form" onSubmit={handleSubmit} className="space-y-6">
+        {/* STEP 1: Shared Church & District Assignment */}
+        <section className="fi-card p-6">
+          <div className="mb-5 flex flex-col justify-between gap-3 border-b border-slate-100 pb-4 sm:flex-row sm:items-center">
+            <div className="flex items-center gap-3">
+              {renderStepBadge(1, orgReady)}
+              <div>
+                <h2 className="text-base font-bold text-slate-900">
+                  Church &amp; District Assignment
+                </h2>
+                <p className="text-xs text-slate-500">
+                  {mode === 'group'
+                    ? 'Search any church directly or pick Zone → Circuit → Church for the whole delegation.'
+                    : 'Search any church directly to auto-fill all 3 fields, or pick by Zone.'}
+                </p>
+              </div>
+            </div>
+
+            {/* One-Click "Use Last Church" Shortcut */}
+            {lastOrg && org.churchId !== lastOrg.churchId && (
+              <button
+                type="button"
+                onClick={() =>
+                  setOrg({
+                    zoneId: lastOrg.zoneId,
+                    circuitId: lastOrg.circuitId,
+                    churchId: lastOrg.churchId,
+                  })
+                }
+                className="inline-flex items-center gap-1.5 self-start rounded-lg border border-amber-200 bg-amber-50/80 px-3 py-1.5 text-xs font-semibold text-amber-900 transition hover:bg-amber-100 sm:self-auto"
+              >
+                <History className="h-3.5 w-3.5 text-amber-600" />
+                <span className="max-w-[220px] truncate">
+                  Reuse: {lastOrg.churchName}
+                </span>
+              </button>
+            )}
+          </div>
+
+          <OrgCascadeSelect
+            zoneId={org.zoneId}
+            circuitId={org.circuitId}
+            churchId={org.churchId}
+            onChange={setOrg}
+            onMetaChange={handleMetaChange}
+            enableQuickSearch
+            showZonePills
+            required
+          />
+        </section>
+
+        {/* STEP 2: INDIVIDUAL MODE */}
+        {mode === 'individual' ? (
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+            {/* Form Card */}
+            <section className="fi-card p-6 lg:col-span-8">
+              <div className="mb-5 flex items-center justify-between border-b border-slate-100 pb-4">
+                <div className="flex items-center gap-3">
+                  {renderStepBadge(2, singleValid)}
+                  <div>
+                    <h2 className="text-base font-bold text-slate-900">
+                      Delegate Information
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                      Fill in personal details — the ID card preview updates live as you type.
+                    </p>
+                  </div>
+                </div>
+                {single.age && Number(single.age) > 0 && (
+                  <AgeCategoryBadge category={computeAgeCategory(Number(single.age))} />
+                )}
+              </div>
+
+              <div className="space-y-5">
+                {/* Row 1: Full Name */}
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                  <div>
+                    <label className="fi-label">
+                      First Name <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      ref={singleFirstNameRef}
+                      type="text"
+                      required
+                      placeholder="e.g. Juan"
+                      className="fi-input"
+                      value={single.first_name}
+                      onChange={(e) =>
+                        setSingle((p) => ({ ...p, first_name: e.target.value }))
+                      }
+                    />
+                  </div>
+                  <div>
+                    <label className="fi-label">Middle Name</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Santos"
+                      className="fi-input"
+                      value={single.middle_name}
+                      onChange={(e) =>
+                        setSingle((p) => ({ ...p, middle_name: e.target.value }))
+                      }
+                    />
+                  </div>
+                  <div>
+                    <label className="fi-label">
+                      Last Name <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. Dela Cruz"
+                      className="fi-input"
+                      value={single.last_name}
+                      onChange={(e) =>
+                        setSingle((p) => ({ ...p, last_name: e.target.value }))
+                      }
+                    />
+                  </div>
+                </div>
+
+                {/* Row 2: Nickname, Suffix, Age */}
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                  <div>
+                    <div className="mb-1.5 flex items-center justify-between">
+                      <label className="text-sm font-medium text-slate-700">
+                        Nickname
+                      </label>
+                      <span className="text-[11px] text-slate-400">Shown on ID</span>
+                    </div>
+                    <input
+                      type="text"
+                      placeholder={single.first_name.trim() || 'e.g. Juan'}
+                      className="fi-input"
+                      value={single.nickname}
+                      onChange={(e) =>
+                        setSingle((p) => ({ ...p, nickname: e.target.value }))
+                      }
+                    />
+                  </div>
+                  <div>
+                    <label className="fi-label">Suffix</label>
+                    <CustomSelect
+                      value={single.suffix}
+                      onChange={(val) => setSingle((p) => ({ ...p, suffix: val }))}
+                      options={[
+                        { value: '', label: 'None' },
+                        ...SUFFIX_OPTIONS.filter(Boolean).map((s) => ({
+                          value: s,
+                          label: s,
+                        })),
+                      ]}
+                      ariaLabel="Suffix"
+                    />
+                  </div>
+                  <div>
+                    <div className="mb-1.5 flex items-center justify-between">
+                      <label className="text-sm font-medium text-slate-700">
+                        Age <span className="text-rose-500">*</span>
+                      </label>
+                      {single.age && Number(single.age) > 0 && (
+                        <span className="text-[11px] font-semibold text-emerald-700">
+                          {computeAgeCategory(Number(single.age))}
+                        </span>
+                      )}
+                    </div>
+                    <input
+                      type="number"
+                      min={1}
+                      max={120}
+                      required
+                      placeholder="e.g. 19"
+                      className="fi-input"
+                      value={single.age}
+                      onChange={(e) =>
+                        setSingle((p) => ({ ...p, age: e.target.value }))
+                      }
+                    />
+                  </div>
+                </div>
+
+                {/* Row 3: Event Role Pills + PK Switch */}
+                <div className="grid grid-cols-1 gap-4 pt-1 sm:grid-cols-12">
+                  <div className="sm:col-span-8">
+                    <label className="fi-label">Event Role</label>
+                    <div className="flex flex-wrap gap-2">
+                      {DELEGATE_ROLES.map((r) => {
+                        const active = single.role === r.value;
+                        return (
+                          <button
+                            key={r.value}
+                            type="button"
+                            onClick={() =>
+                              setSingle((p) => ({ ...p, role: r.value }))
+                            }
+                            className={`rounded-lg border px-3 py-2 text-xs font-semibold transition ${
+                              active
+                                ? 'border-amber-600 bg-amber-50 text-amber-900 ring-2 ring-amber-500/20'
+                                : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50'
+                            }`}
+                          >
+                            {r.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="sm:col-span-4">
+                    <label className="fi-label">Special Tag</label>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={single.is_pk}
+                      onClick={() =>
+                        setSingle((p) => ({ ...p, is_pk: !p.is_pk }))
+                      }
+                      className={`flex w-full items-center justify-between rounded-lg border px-3.5 py-2 text-left transition ${
+                        single.is_pk
+                          ? 'border-amber-500 bg-amber-50 text-amber-950 ring-2 ring-amber-500/20'
+                          : 'border-slate-200 bg-slate-50/70 text-slate-700 hover:bg-slate-100/70'
+                      }`}
+                    >
+                      <div>
+                        <p className="text-xs font-bold">Pastor&apos;s Kid (PK)</p>
+                        <p className="text-[11px] text-slate-500">
+                          {single.is_pk ? 'Marked as PK' : 'Not a PK'}
+                        </p>
+                      </div>
+                      <span
+                        className={`relative inline-flex h-5 w-9 shrink-0 rounded-full transition-colors ${
+                          single.is_pk ? 'bg-amber-600' : 'bg-slate-300'
+                        }`}
+                      >
+                        <span
+                          className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition mt-0.5 ${
+                            single.is_pk ? 'translate-x-4' : 'translate-x-0.5'
+                          }`}
+                        />
+                      </span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Row 4: Medical / Dietary Concerns + Quick Chips */}
+                <div>
+                  <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                    <label className="text-sm font-medium text-slate-700">
+                      Medical / Dietary Concerns
+                    </label>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {CONCERN_CHIPS.map((chip) => {
+                        const selected =
+                          chip === 'NA'
+                            ? single.concerns.trim().toLowerCase() === 'na'
+                            : single.concerns
+                                .toLowerCase()
+                                .includes(chip.toLowerCase());
+                        return (
+                          <button
+                            key={chip}
+                            type="button"
+                            onClick={() =>
+                              applyConcernChip(single.concerns, chip, (patch) =>
+                                setSingle((p) => ({ ...p, ...patch }))
+                              )
+                            }
+                            className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition ${
+                              selected
+                                ? 'bg-amber-600 text-white'
+                                : 'bg-slate-100 text-slate-600 hover:bg-amber-50 hover:text-amber-800'
+                            }`}
+                          >
+                            {chip === 'NA' ? 'None (NA)' : `+ ${chip}`}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  <input
+                    type="text"
+                    placeholder="Type any allergy, medication, or leave blank for NA"
+                    className="fi-input"
+                    value={single.concerns}
+                    onChange={(e) =>
+                      setSingle((p) => ({ ...p, concerns: e.target.value }))
+                    }
+                  />
+                </div>
+              </div>
+            </section>
+
+            {/* Right Sticky Preview Column */}
+            <aside className="lg:col-span-4">
+              <div className="lg:sticky lg:top-20">
+                <LiveIdCardPreview
+                  firstName={single.first_name}
+                  middleName={single.middle_name}
+                  lastName={single.last_name}
+                  suffix={single.suffix}
+                  nickname={single.nickname}
+                  age={single.age}
+                  role={single.role}
+                  isPk={single.is_pk}
+                  concerns={single.concerns}
+                  zoneName={orgMeta.zoneName}
+                  circuitName={orgMeta.circuitName}
+                  churchName={orgMeta.churchName}
+                  orgReady={orgReady}
+                />
+              </div>
+            </aside>
+          </div>
+        ) : (
+          /* STEP 2: GROUP DELEGATION MODE */
+          <section className="space-y-4">
+            {/* Group Header + Live Telemetry + View Switcher */}
+            <div className="fi-card flex flex-col justify-between gap-4 p-4 sm:flex-row sm:items-center">
+              <div className="flex items-center gap-3">
+                {renderStepBadge(
+                  2,
+                  batchStats.validCount > 0 &&
+                    batchStats.validCount === batchStats.total - batchStats.emptyCount &&
+                    batchStats.duplicateCount === 0
+                )}
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="text-base font-bold text-slate-900">
+                      Group Delegation
+                    </h2>
+                    <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-900">
+                      {batchStats.validCount}/{batchStats.total} Ready
+                    </span>
+                    {batchStats.pkCount > 0 && (
+                      <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800 ring-1 ring-amber-600/20">
+                        {batchStats.pkCount} PK
+                      </span>
+                    )}
+                    {batchStats.pastors > 0 && (
+                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700">
+                        {batchStats.pastors} Pastor{batchStats.pastors === 1 ? '' : 's'}
+                      </span>
+                    )}
+                    {batchStats.duplicateCount > 0 && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2.5 py-0.5 text-xs font-bold text-rose-700">
+                        <AlertTriangle className="h-3 w-3" />
+                        Duplicate name in batch
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    Press <kbd className="rounded border border-slate-200 bg-slate-100 px-1 py-0.5 font-mono text-[10px]">Ctrl+Enter</kbd> to add a row quickly, or switch to Quick Table for spreadsheet-speed entry.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex shrink-0 flex-wrap items-center gap-2 lg:flex-nowrap">
+                {/* Cards vs Quick Table View Toggle */}
+                <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setGroupView('cards')}
+                    className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold transition ${
+                      groupView === 'cards'
+                        ? 'bg-white text-slate-900 shadow-sm'
+                        : 'text-slate-500 hover:text-slate-800'
+                    }`}
+                  >
+                    <LayoutGrid className="h-3.5 w-3.5" />
+                    Cards
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setGroupView('table')}
+                    className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold transition ${
+                      groupView === 'table'
+                        ? 'bg-white text-slate-900 shadow-sm'
+                        : 'text-slate-500 hover:text-slate-800'
+                    }`}
+                  >
+                    <Table2 className="h-3.5 w-3.5" />
+                    Quick Table
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => addGroupItems(1)}
+                  className="fi-btn-secondary whitespace-nowrap py-1.5 px-2.5 text-xs"
+                >
+                  <Plus className="h-3.5 w-3.5 text-amber-600" />
+                  Add 1
+                </button>
+                <button
+                  type="button"
+                  onClick={() => addGroupItems(5)}
+                  className="fi-btn-secondary whitespace-nowrap py-1.5 px-2.5 text-xs"
+                >
+                  <Plus className="h-3.5 w-3.5 text-amber-600" />
+                  Add 5
+                </button>
+                {batchStats.emptyCount > 0 && batchStats.total > 1 && (
+                  <button
+                    type="button"
+                    onClick={clearEmptyGroupRows}
+                    title="Remove empty rows"
+                    className="whitespace-nowrap rounded-lg px-2 py-1.5 text-xs font-semibold text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
+                  >
+                    Trim ({batchStats.emptyCount})
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* CARDS VIEW */}
+            {groupView === 'cards' ? (
+              <div className="space-y-3.5">
+                {group.map((item, idx) => {
+                  const isDup = duplicateKeys.has(item.key);
+                  const valid = isDraftValid(item);
+                  const parsedAge = Number(item.age);
+                  const displayName =
+                    item.first_name.trim() || item.last_name.trim()
+                      ? `${item.first_name.trim()} ${item.last_name.trim()}`.trim()
+                      : '';
+
+                  return (
+                    <div
+                      key={item.key}
+                      className={`fi-card overflow-hidden transition ${
+                        isDup
+                          ? 'border-rose-300 ring-2 ring-rose-500/20'
+                          : valid
+                            ? 'border-emerald-200/80'
+                            : ''
+                      }`}
+                    >
+                      {/* Card Header */}
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/50 px-5 py-3">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span
+                            className={`inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold ${
+                              isDup
+                                ? 'bg-rose-100 text-rose-700'
+                                : valid
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : 'bg-amber-100 text-amber-800'
+                            }`}
+                          >
+                            {valid && !isDup ? (
+                              <Check className="h-3.5 w-3.5" />
+                            ) : (
+                              idx + 1
+                            )}
+                          </span>
+                          <span className="text-sm font-bold text-slate-800">
+                            {displayName || `Delegate #${idx + 1}`}
+                          </span>
+                          {item.age && parsedAge > 0 && (
+                            <AgeCategoryBadge
+                              category={computeAgeCategory(parsedAge)}
+                            />
+                          )}
+                          <RoleBadge role={item.role} />
+                          {item.is_pk && <PkBadge isPk />}
+                          {isDup && (
+                            <span className="inline-flex items-center gap-1 rounded-md bg-rose-100 px-2 py-0.5 text-[11px] font-bold text-rose-700">
+                              <AlertTriangle className="h-3 w-3" />
+                              Duplicate in batch
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => duplicateGroupItem(item)}
+                            title="Clone last name, role, and concerns into a new row"
+                            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-slate-500 transition hover:bg-white hover:text-amber-700"
+                          >
+                            <Copy className="h-3.5 w-3.5" />
+                            <span className="hidden sm:inline">Clone</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateGroupItem(item.key, {
+                                collapsed: !item.collapsed,
+                              })
+                            }
+                            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-slate-500 transition hover:bg-white hover:text-slate-800"
+                            title={item.collapsed ? 'Expand' : 'Collapse'}
+                          >
+                            {item.collapsed ? (
+                              <ChevronDown className="h-4 w-4" />
+                            ) : (
+                              <ChevronUp className="h-4 w-4" />
+                            )}
+                          </button>
+                          {group.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => removeGroupItem(item.key)}
+                              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-rose-600 transition hover:bg-rose-50"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                              <span className="hidden sm:inline">Remove</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Card Body */}
+                      {!item.collapsed && (
+                        <div className="space-y-4 p-5">
+                          {/* Row 1: Name fields */}
+                          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-12">
+                            <div className="sm:col-span-3">
+                              <label className="fi-label">
+                                First Name <span className="text-rose-500">*</span>
+                              </label>
+                              <input
+                                type="text"
+                                required={!isDraftEmpty(item)}
+                                placeholder="Juan"
+                                className="fi-input"
+                                value={item.first_name}
+                                onChange={(e) =>
+                                  updateGroupItem(item.key, {
+                                    first_name: e.target.value,
+                                  })
+                                }
+                              />
+                            </div>
+                            <div className="sm:col-span-3">
+                              <label className="fi-label">
+                                Last Name <span className="text-rose-500">*</span>
+                              </label>
+                              <input
+                                type="text"
+                                required={!isDraftEmpty(item)}
+                                placeholder="Dela Cruz"
+                                className="fi-input"
+                                value={item.last_name}
+                                onChange={(e) =>
+                                  updateGroupItem(item.key, {
+                                    last_name: e.target.value,
+                                  })
+                                }
+                              />
+                            </div>
+                            <div className="sm:col-span-2">
+                              <label className="fi-label">Middle Name</label>
+                              <input
+                                type="text"
+                                placeholder="Santos"
+                                className="fi-input"
+                                value={item.middle_name}
+                                onChange={(e) =>
+                                  updateGroupItem(item.key, {
+                                    middle_name: e.target.value,
+                                  })
+                                }
+                              />
+                            </div>
+                            <div className="sm:col-span-2">
+                              <label className="fi-label">Suffix</label>
+                              <CustomSelect
+                                value={item.suffix}
+                                onChange={(val) =>
+                                  updateGroupItem(item.key, { suffix: val })
+                                }
+                                options={[
+                                  { value: '', label: 'None' },
+                                  ...SUFFIX_OPTIONS.filter(Boolean).map((s) => ({
+                                    value: s,
+                                    label: s,
+                                  })),
+                                ]}
+                                ariaLabel="Suffix"
+                              />
+                            </div>
+                            <div className="sm:col-span-2">
+                              <label className="fi-label">Nickname</label>
+                              <input
+                                type="text"
+                                placeholder={item.first_name.trim() || 'Juan'}
+                                className="fi-input"
+                                value={item.nickname}
+                                onChange={(e) =>
+                                  updateGroupItem(item.key, {
+                                    nickname: e.target.value,
+                                  })
+                                }
+                              />
+                            </div>
+                          </div>
+
+                          {/* Row 2: Age, Role, Concerns, PK Switch */}
+                          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-12">
+                            <div className="sm:col-span-2">
+                              <label className="fi-label">
+                                Age <span className="text-rose-500">*</span>
+                              </label>
+                              <input
+                                type="number"
+                                min={1}
+                                max={120}
+                                required={!isDraftEmpty(item)}
+                                placeholder="19"
+                                className="fi-input"
+                                value={item.age}
+                                onChange={(e) =>
+                                  updateGroupItem(item.key, { age: e.target.value })
+                                }
+                              />
+                            </div>
+                            <div className="sm:col-span-3">
+                              <label className="fi-label">Role</label>
+                              <CustomSelect
+                                value={item.role}
+                                onChange={(val) =>
+                                  updateGroupItem(item.key, {
+                                    role: val as DelegateRole,
+                                  })
+                                }
+                                options={DELEGATE_ROLES.map((r) => ({
+                                  value: r.value,
+                                  label: r.label,
+                                }))}
+                                ariaLabel="Role"
+                              />
+                            </div>
+                            <div className="sm:col-span-4">
+                              <label className="fi-label">
+                                Medical / Dietary Concerns
+                              </label>
+                              <input
+                                type="text"
+                                placeholder="NA if none"
+                                className="fi-input"
+                                value={item.concerns}
+                                onChange={(e) =>
+                                  updateGroupItem(item.key, {
+                                    concerns: e.target.value,
+                                  })
+                                }
+                              />
+                            </div>
+                            <div className="sm:col-span-3">
+                              <label className="fi-label">Pastor&apos;s Kid</label>
+                              <button
+                                type="button"
+                                role="switch"
+                                aria-checked={item.is_pk}
+                                onClick={() =>
+                                  updateGroupItem(item.key, {
+                                    is_pk: !item.is_pk,
+                                  })
+                                }
+                                className={`flex h-[38px] w-full items-center justify-between rounded-lg border px-3 text-xs font-semibold transition ${
+                                  item.is_pk
+                                    ? 'border-amber-500 bg-amber-50 text-amber-900'
+                                    : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50'
+                                }`}
+                              >
+                                <span>{item.is_pk ? 'PK: YES' : 'PK: NO'}</span>
+                                <span
+                                  className={`relative inline-flex h-5 w-9 shrink-0 rounded-full transition-colors ${
+                                    item.is_pk ? 'bg-amber-600' : 'bg-slate-300'
+                                  }`}
+                                >
+                                  <span
+                                    className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition mt-0.5 ${
+                                      item.is_pk ? 'translate-x-4' : 'translate-x-0.5'
+                                    }`}
+                                  />
+                                </span>
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              /* QUICK TABLE (SPREADSHEET) VIEW */
+              <div className="fi-card overflow-hidden">
+                <div className="overflow-x-auto">
+                  <table className="min-w-[820px] w-full divide-y divide-slate-200 text-left text-xs">
+                    <thead className="bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                      <tr>
+                        <th className="w-8 px-2 py-2.5 text-center">#</th>
+                        <th className="px-1.5 py-2.5">
+                          First Name <span className="text-rose-500">*</span>
+                        </th>
+                        <th className="px-1.5 py-2.5">
+                          Last Name <span className="text-rose-500">*</span>
+                        </th>
+                        <th className="w-24 px-1.5 py-2.5">Middle</th>
+                        <th className="w-20 px-1.5 py-2.5">Suffix</th>
+                        <th className="w-24 px-1.5 py-2.5">Nickname</th>
+                        <th className="w-16 px-1.5 py-2.5">
+                          Age <span className="text-rose-500">*</span>
+                        </th>
+                        <th className="w-32 px-1.5 py-2.5">Role</th>
+                        <th className="w-10 px-1 py-2.5 text-center">PK</th>
+                        <th className="w-28 px-1.5 py-2.5">Concerns</th>
+                        <th className="w-16 px-2 py-2.5 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 bg-white">
+                      {group.map((item, idx) => {
+                        const isDup = duplicateKeys.has(item.key);
+                        const valid = isDraftValid(item);
+                        return (
+                          <tr
+                            key={item.key}
+                            className={
+                              isDup
+                                ? 'bg-rose-50/70'
+                                : valid
+                                  ? 'bg-emerald-50/20'
+                                  : ''
+                            }
+                          >
+                            <td className="px-3 py-2 text-center font-bold text-slate-500">
+                              {isDup ? (
+                                <span title="Duplicate in batch">
+                                  <AlertTriangle className="mx-auto h-4 w-4 text-rose-600" />
+                                </span>
+                              ) : (
+                                idx + 1
+                              )}
+                            </td>
+                            <td className="px-1.5 py-2">
+                              <input
+                                type="text"
+                                placeholder="Juan"
+                                className="fi-input py-1.5 text-xs"
+                                value={item.first_name}
+                                onChange={(e) =>
+                                  updateGroupItem(item.key, {
+                                    first_name: e.target.value,
+                                  })
+                                }
+                              />
+                            </td>
+                            <td className="px-1.5 py-2">
+                              <input
+                                type="text"
+                                placeholder="Dela Cruz"
+                                className="fi-input py-1.5 text-xs"
+                                value={item.last_name}
+                                onChange={(e) =>
+                                  updateGroupItem(item.key, {
+                                    last_name: e.target.value,
+                                  })
+                                }
+                              />
+                            </td>
+                            <td className="px-1.5 py-2">
+                              <input
+                                type="text"
+                                placeholder="Santos"
+                                className="fi-input py-1.5 text-xs"
+                                value={item.middle_name}
+                                onChange={(e) =>
+                                  updateGroupItem(item.key, {
+                                    middle_name: e.target.value,
+                                  })
+                                }
+                              />
+                            </td>
+                            <td className="px-1.5 py-2">
+                              <CustomSelect
+                                size="xs"
+                                value={item.suffix}
+                                onChange={(val) =>
+                                  updateGroupItem(item.key, { suffix: val })
+                                }
+                                menuMinWidth={100}
+                                options={[
+                                  { value: '', label: '—' },
+                                  ...SUFFIX_OPTIONS.filter(Boolean).map((s) => ({
+                                    value: s,
+                                    label: s,
+                                  })),
+                                ]}
+                                ariaLabel="Suffix"
+                              />
+                            </td>
+                            <td className="px-1.5 py-2">
+                              <input
+                                type="text"
+                                placeholder={item.first_name.trim() || 'Nick'}
+                                className="fi-input py-1.5 text-xs"
+                                value={item.nickname}
+                                onChange={(e) =>
+                                  updateGroupItem(item.key, {
+                                    nickname: e.target.value,
+                                  })
+                                }
+                              />
+                            </td>
+                            <td className="px-1.5 py-2">
+                              <input
+                                type="number"
+                                min={1}
+                                max={120}
+                                placeholder="19"
+                                className="fi-input py-1.5 text-xs"
+                                value={item.age}
+                                onChange={(e) =>
+                                  updateGroupItem(item.key, { age: e.target.value })
+                                }
+                              />
+                            </td>
+                            <td className="px-1.5 py-2">
+                              <CustomSelect
+                                size="xs"
+                                value={item.role}
+                                onChange={(val) =>
+                                  updateGroupItem(item.key, {
+                                    role: val as DelegateRole,
+                                  })
+                                }
+                                menuMinWidth={165}
+                                options={DELEGATE_ROLES.map((r) => ({
+                                  value: r.value,
+                                  label: r.label,
+                                }))}
+                                ariaLabel="Role"
+                              />
+                            </td>
+                            <td className="px-1.5 py-2 text-center">
+                              <input
+                                type="checkbox"
+                                checked={item.is_pk}
+                                onChange={(e) =>
+                                  updateGroupItem(item.key, {
+                                    is_pk: e.target.checked,
+                                  })
+                                }
+                                className="h-4 w-4 rounded border-slate-300 text-amber-600 focus:ring-amber-500"
+                              />
+                            </td>
+                            <td className="px-1.5 py-2">
+                              <input
+                                type="text"
+                                placeholder="NA"
+                                className="fi-input py-1.5 text-xs"
+                                value={item.concerns}
+                                onChange={(e) =>
+                                  updateGroupItem(item.key, {
+                                    concerns: e.target.value,
+                                  })
+                                }
+                              />
+                            </td>
+                            <td className="px-2 py-2 text-right">
+                              <div className="inline-flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => duplicateGroupItem(item)}
+                                  title="Clone row"
+                                  className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-amber-600"
+                                >
+                                  <Copy className="h-3.5 w-3.5" />
+                                </button>
+                                {group.length > 1 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => removeGroupItem(item.key)}
+                                    title="Remove row"
+                                    className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {/* Add Row Dropzone */}
+            <button
+              type="button"
+              onClick={() => addGroupItems(1)}
+              className="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-300 bg-white/70 py-3.5 text-sm font-semibold text-slate-600 transition hover:border-amber-400 hover:bg-amber-50/50 hover:text-amber-800"
+            >
+              <Plus className="h-4 w-4" />
+              Add Delegate #{group.length + 1}
+              <span className="ml-1 hidden rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[10px] font-medium text-slate-400 sm:inline">
+                Ctrl+Enter
+              </span>
+            </button>
+          </section>
+        )}
+      </form>
+
+      {/* Sticky Bottom Action Bar */}
+      <div className="fixed bottom-0 left-0 right-0 z-20 border-t border-slate-200/90 bg-white/95 shadow-[0_-4px_20px_-6px_rgba(15,23,42,0.08)] backdrop-blur-md lg:left-[var(--sidebar-width,0px)]">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
+          {/* Left Context Status */}
+          <div className="hidden items-center gap-2.5 text-xs text-slate-600 md:flex">
+            <Building2
+              className={`h-4 w-4 ${orgReady ? 'text-emerald-600' : 'text-slate-400'}`}
+            />
+            {orgReady && orgMeta.churchName ? (
+              <span>
+                Assigning to{' '}
+                <strong className="font-semibold text-slate-900">
+                  {orgMeta.churchName}
+                </strong>
+                {mode === 'group' && (
+                  <span className="ml-2 text-slate-500">
+                    • {batchStats.validCount} ready to submit
+                  </span>
+                )}
+              </span>
+            ) : (
+              <span className="text-amber-700 font-medium">
+                Select a church in Step 1 to enable registration
+              </span>
+            )}
+          </div>
+
+          {/* Right Action Buttons */}
+          <div className="ml-auto flex flex-wrap items-center gap-2.5">
+            {mode === 'group' && (
+              <button
+                type="button"
+                onClick={() => addGroupItems(1)}
+                className="fi-btn-secondary py-2 text-xs sm:text-sm"
+              >
+                <Plus className="h-4 w-4 text-amber-600" />
+                Add Delegate
+              </button>
+            )}
+
+            <Link to="/delegates" className="fi-btn-secondary py-2">
+              Cancel
+            </Link>
+
+            {mode === 'individual' && (
+              <button
+                type="submit"
+                form="register-delegates-form"
+                disabled={submitting || !orgReady}
+                onClick={() => setSubmitAction('another')}
+                className="inline-flex items-center justify-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-900 shadow-sm transition hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <UserPlus className="h-4 w-4 text-amber-700" />
+                Save &amp; Add Another
+              </button>
+            )}
+
+            <button
+              type="submit"
+              form="register-delegates-form"
+              disabled={
+                submitting ||
+                !orgReady ||
+                (mode === 'group' && batchStats.duplicateCount > 0)
+              }
+              onClick={() => setSubmitAction('summary')}
+              className="fi-btn-primary px-5 py-2"
+            >
+              <CheckCircle2 className="h-4 w-4" />
+              {submitting
+                ? 'Registering...'
+                : mode === 'individual'
+                  ? 'Complete Registration'
+                  : `Register ${
+                      batchStats.validCount > 0 ? batchStats.validCount : group.length
+                    } Delegate${
+                      (batchStats.validCount || group.length) === 1 ? '' : 's'
+                    }`}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

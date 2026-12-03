@@ -1,0 +1,709 @@
+"""Public & Admin Pre-Registration endpoints, CSV Import/Template, and Approve-to-Delegate."""
+
+import csv
+import io
+from pathlib import Path
+import uuid
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile, status
+from sqlalchemy import func, or_, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session, joinedload
+
+from app.auth import get_current_user
+from app.config import ALLOWED_UPLOAD_EXTENSIONS, MAX_UPLOAD_SIZE_BYTES, UPLOAD_DIR
+from app.database import get_db
+from app.models import Church, Circuit, Delegate, PreRegistration, User, Zone, utcnow
+from app.schemas import (
+    CsvImportResponse,
+    PreRegistrationApproveResponse,
+    PreRegistrationCreate,
+    PreRegistrationListResponse,
+    PreRegistrationOut,
+    PreRegistrationUpdate,
+    delegate_to_out,
+    normalize_optional_str,
+    normalize_role,
+    normalize_status,
+    normalize_suffix,
+    prereg_to_out,
+)
+from app.utils import (
+    assert_unique_delegate,
+    format_delegate_full_name,
+    parse_bool_flag,
+    validate_org_hierarchy,
+)
+
+router = APIRouter(tags=["Pre-Registrations"])
+
+
+def _prereg_query():
+    return select(PreRegistration).options(
+        joinedload(PreRegistration.zone),
+        joinedload(PreRegistration.circuit),
+        joinedload(PreRegistration.church),
+    )
+
+
+def _load_prereg_or_404(db: Session, prereg_id: int) -> PreRegistration:
+    prereg = db.scalar(_prereg_query().where(PreRegistration.id == prereg_id))
+    if prereg is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Pre-registration not found.",
+        )
+    return prereg
+
+
+async def _save_proof_upload(upload: UploadFile | None) -> str | None:
+    """Validate and save an uploaded proof-of-payment file to UPLOAD_DIR."""
+    if upload is None or not upload.filename:
+        return None
+
+    ext = Path(upload.filename).suffix.lower()
+    if ext not in ALLOWED_UPLOAD_EXTENSIONS:
+        allowed_str = ", ".join(sorted(ALLOWED_UPLOAD_EXTENSIONS))
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Unsupported proof of payment file type '{ext}'. Allowed: {allowed_str}",
+        )
+
+    content = await upload.read()
+    if not content:
+        return None
+    if len(content) > MAX_UPLOAD_SIZE_BYTES:
+        max_mb = MAX_UPLOAD_SIZE_BYTES // (1024 * 1024)
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail=f"Uploaded file exceeds maximum allowed size of {max_mb}MB.",
+        )
+
+    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    safe_name = f"proof_{uuid.uuid4().hex}{ext}"
+    dest = UPLOAD_DIR / safe_name
+    dest.write_bytes(content)
+    return safe_name
+
+
+# ---------------------------------------------------------------------------
+# Public Pre-Registration Submission (No Auth, multipart/form-data)
+# ---------------------------------------------------------------------------
+
+
+@router.post(
+    "/api/public/pre-registrations",
+    response_model=PreRegistrationOut,
+    status_code=status.HTTP_201_CREATED,
+)
+async def public_create_pre_registration(
+    first_name: str = Form(...),
+    last_name: str = Form(...),
+    middle_name: str | None = Form(default=None),
+    suffix: str | None = Form(default=""),
+    nickname: str | None = Form(default=None),
+    age: int = Form(...),
+    role: str | None = Form(default="delegate"),
+    is_pk: str | None = Form(default="false"),
+    concerns: str | None = Form(default="NA"),
+    contact_number: str | None = Form(default=None),
+    amount_paid: str | None = Form(default=None),
+    reference_number: str | None = Form(default=None),
+    zone_id: int = Form(...),
+    circuit_id: int = Form(...),
+    church_id: int = Form(...),
+    proof_of_payment: UploadFile | None = File(default=None),
+    db: Session = Depends(get_db),
+) -> PreRegistrationOut:
+    cleaned_first = first_name.strip()
+    cleaned_last = last_name.strip()
+    if not cleaned_first or not cleaned_last:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="first_name and last_name are required.",
+        )
+    if age < 0 or age > 120:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="age must be between 0 and 120.",
+        )
+
+    try:
+        norm_role = normalize_role(role)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+
+    parsed_amount: float | None = None
+    if amount_paid is not None and str(amount_paid).strip():
+        try:
+            parsed_amount = float(str(amount_paid).strip().replace(",", ""))
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="amount_paid must be a valid number.",
+            ) from exc
+        if parsed_amount < 0:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="amount_paid cannot be negative.",
+            )
+
+    validate_org_hierarchy(db, zone_id, circuit_id, church_id)
+    saved_filename = await _save_proof_upload(proof_of_payment)
+
+    prereg = PreRegistration(
+        first_name=cleaned_first,
+        last_name=cleaned_last,
+        middle_name=normalize_optional_str(middle_name),
+        suffix=normalize_suffix(suffix),
+        nickname=normalize_optional_str(nickname),
+        age=age,
+        role=norm_role,
+        is_pk=parse_bool_flag(is_pk, default=False),
+        concerns=(concerns.strip() if concerns and concerns.strip() else "NA"),
+        contact_number=normalize_optional_str(contact_number),
+        amount_paid=parsed_amount,
+        reference_number=normalize_optional_str(reference_number),
+        proof_of_payment=saved_filename,
+        status="pending",
+        submission_date=utcnow(),
+        zone_id=zone_id,
+        circuit_id=circuit_id,
+        church_id=church_id,
+    )
+    db.add(prereg)
+    db.commit()
+
+    loaded = _load_prereg_or_404(db, prereg.id)
+    return prereg_to_out(loaded)
+
+
+# ---------------------------------------------------------------------------
+# Admin Pre-Registrations: List & Static Routes (MUST precede /{prereg_id})
+# ---------------------------------------------------------------------------
+
+
+@router.get("/api/pre-registrations", response_model=PreRegistrationListResponse)
+def list_pre_registrations(
+    search: str | None = Query(default=None),
+    status_filter: str | None = Query(default=None, alias="status"),
+    zone_id: int | None = Query(default=None),
+    circuit_id: int | None = Query(default=None),
+    church_id: int | None = Query(default=None),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=25, ge=1, le=200),
+    db: Session = Depends(get_db),
+    _user: User = Depends(get_current_user),
+) -> PreRegistrationListResponse:
+    stmt = _prereg_query()
+    count_stmt = select(func.count(PreRegistration.id))
+
+    filters = []
+    if status_filter and status_filter.strip():
+        try:
+            norm_status = normalize_status(status_filter)
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+        filters.append(func.lower(PreRegistration.status) == norm_status)
+    if zone_id is not None:
+        filters.append(PreRegistration.zone_id == zone_id)
+    if circuit_id is not None:
+        filters.append(PreRegistration.circuit_id == circuit_id)
+    if church_id is not None:
+        filters.append(PreRegistration.church_id == church_id)
+
+    if search and search.strip():
+        term = f"%{search.strip().lower()}%"
+        stmt = (
+            stmt.join(Zone, PreRegistration.zone_id == Zone.id)
+            .join(Circuit, PreRegistration.circuit_id == Circuit.id)
+            .join(Church, PreRegistration.church_id == Church.id)
+        )
+        count_stmt = (
+            count_stmt.join(Zone, PreRegistration.zone_id == Zone.id)
+            .join(Circuit, PreRegistration.circuit_id == Circuit.id)
+            .join(Church, PreRegistration.church_id == Church.id)
+        )
+        filters.append(
+            or_(
+                func.lower(PreRegistration.last_name).like(term),
+                func.lower(PreRegistration.first_name).like(term),
+                func.lower(func.coalesce(PreRegistration.middle_name, "")).like(term),
+                func.lower(func.coalesce(PreRegistration.nickname, "")).like(term),
+                func.lower(func.coalesce(PreRegistration.contact_number, "")).like(term),
+                func.lower(func.coalesce(PreRegistration.reference_number, "")).like(term),
+                func.lower(Zone.zone_name).like(term),
+                func.lower(Circuit.circuit_name).like(term),
+                func.lower(Church.church_name).like(term),
+            )
+        )
+
+    if filters:
+        stmt = stmt.where(*filters)
+        count_stmt = count_stmt.where(*filters)
+
+    total = db.scalar(count_stmt) or 0
+    items = db.scalars(
+        stmt.order_by(PreRegistration.id.desc()).offset((page - 1) * page_size).limit(page_size)
+    ).all()
+
+    return PreRegistrationListResponse(
+        items=[prereg_to_out(p) for p in items],
+        total=total,
+        page=page,
+        page_size=page_size,
+    )
+
+
+@router.get("/api/pre-registrations/csv-template")
+def download_csv_template(
+    _user: User = Depends(get_current_user),
+) -> Response:
+    """Return a downloadable CSV template with valid NEMD hierarchy sample rows."""
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow(
+        [
+            "last_name",
+            "first_name",
+            "middle_name",
+            "suffix",
+            "nickname",
+            "age",
+            "role",
+            "is_pk",
+            "concerns",
+            "contact_number",
+            "amount_paid",
+            "reference_number",
+            "zone_name",
+            "circuit_name",
+            "church_name",
+        ]
+    )
+    writer.writerow(
+        [
+            "Reyes",
+            "Maria",
+            "Clara",
+            "",
+            "Ria",
+            "17",
+            "delegate",
+            "no",
+            "NA",
+            "09171234567",
+            "500",
+            "GCASH-100234",
+            "Zone 1",
+            "Mt. Olives",
+            "Tagum Alliance Gospel Church",
+        ]
+    )
+    writer.writerow(
+        [
+            "Santos",
+            "Pedro",
+            "Luis",
+            "Jr.",
+            "Ptr. Pete",
+            "39",
+            "pastor",
+            "no",
+            "NA",
+            "09189876543",
+            "500",
+            "GCASH-100235",
+            "Zone 4",
+            "Cluster 3: Agusan Norte/Surigao Norte Churches",
+            "Butuan City Alliance Church",
+        ]
+    )
+
+    return Response(
+        content=output.getvalue(),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="pre_registrations_template.csv"'},
+    )
+
+
+@router.post("/api/pre-registrations/import-csv", response_model=CsvImportResponse)
+async def import_pre_registrations_csv(
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    _user: User = Depends(get_current_user),
+) -> CsvImportResponse:
+    """Import pre-registrations from CSV with case-insensitive church/circuit/zone lookup."""
+    raw_bytes = await file.read()
+    if not raw_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Uploaded CSV file is empty.",
+        )
+
+    try:
+        text_content = raw_bytes.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        text_content = raw_bytes.decode("latin-1")
+
+    reader = csv.DictReader(io.StringIO(text_content))
+    if not reader.fieldnames:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="CSV file does not contain a header row.",
+        )
+
+    # Pre-load hierarchy for fast case-insensitive lookups
+    churches = db.scalars(
+        select(Church).options(joinedload(Church.circuit).joinedload(Circuit.zone))
+    ).all()
+
+    churches_by_name: dict[str, list[Church]] = {}
+    for ch in churches:
+        key = ch.church_name.strip().lower()
+        churches_by_name.setdefault(key, []).append(ch)
+
+    # Track existing pre-registrations to avoid duplicates
+    existing_keys: set[tuple[str, str, str, int]] = set()
+    for row in db.execute(
+        select(
+            PreRegistration.last_name,
+            PreRegistration.first_name,
+            PreRegistration.suffix,
+            PreRegistration.church_id,
+        )
+    ).all():
+        existing_keys.add(
+            (
+                (row[0] or "").strip().lower(),
+                (row[1] or "").strip().lower(),
+                (row[2] or "").strip().lower(),
+                row[3],
+            )
+        )
+
+    def _norm_row(raw_row: dict) -> dict[str, str]:
+        normalized: dict[str, str] = {}
+        for k, v in raw_row.items():
+            if k is None:
+                continue
+            nk = "_".join(k.strip().lower().replace("-", "_").split())
+            normalized[nk] = (v or "").strip()
+        return normalized
+
+    imported = 0
+    skipped = 0
+    failed = 0
+    errors: list[str] = []
+
+    for row_num, raw_row in enumerate(reader, start=2):
+        row = _norm_row(raw_row)
+        if not any(row.values()):
+            continue
+
+        last_name = row.get("last_name", "")
+        first_name = row.get("first_name", "")
+        middle_name = normalize_optional_str(row.get("middle_name"))
+        suffix = normalize_suffix(row.get("suffix"))
+        nickname = normalize_optional_str(row.get("nickname"))
+        age_raw = row.get("age", "")
+        role_raw = row.get("role", "delegate")
+        is_pk_raw = row.get("is_pk") or row.get("pk") or "no"
+        concerns = row.get("concerns") or "NA"
+        contact_number = normalize_optional_str(row.get("contact_number") or row.get("contact"))
+        amount_raw = row.get("amount_paid") or row.get("amount") or ""
+        reference_number = normalize_optional_str(
+            row.get("reference_number") or row.get("reference")
+        )
+        zone_name = (row.get("zone_name") or row.get("zone") or "").strip()
+        circuit_name = (row.get("circuit_name") or row.get("circuit") or "").strip()
+        church_name = (row.get("church_name") or row.get("church") or "").strip()
+
+        if not last_name or not first_name:
+            failed += 1
+            errors.append(f"Row {row_num}: Missing required first_name or last_name.")
+            continue
+
+        try:
+            age = int(age_raw)
+            if age < 0 or age > 120:
+                raise ValueError("out of range")
+        except ValueError:
+            failed += 1
+            errors.append(f"Row {row_num}: Invalid age '{age_raw}'.")
+            continue
+
+        try:
+            norm_role = normalize_role(role_raw)
+        except ValueError as exc:
+            failed += 1
+            errors.append(f"Row {row_num}: {exc}")
+            continue
+
+        parsed_amount: float | None = None
+        if amount_raw:
+            try:
+                parsed_amount = float(amount_raw.replace(",", ""))
+                if parsed_amount < 0:
+                    raise ValueError("negative")
+            except ValueError:
+                failed += 1
+                errors.append(f"Row {row_num}: Invalid amount_paid '{amount_raw}'.")
+                continue
+
+        if not church_name:
+            failed += 1
+            errors.append(f"Row {row_num}: Missing required church_name.")
+            continue
+
+        candidates = churches_by_name.get(church_name.lower(), [])
+        if not candidates:
+            failed += 1
+            errors.append(f"Row {row_num}: Church '{church_name}' not found.")
+            continue
+
+        matched_church: Church | None = None
+        filtered = candidates
+        if circuit_name:
+            filtered = [
+                c
+                for c in filtered
+                if c.circuit and c.circuit.circuit_name.strip().lower() == circuit_name.lower()
+            ]
+        if zone_name:
+            filtered = [
+                c
+                for c in filtered
+                if c.circuit
+                and c.circuit.zone
+                and c.circuit.zone.zone_name.strip().lower() == zone_name.lower()
+            ]
+
+        if len(filtered) == 1:
+            matched_church = filtered[0]
+        elif len(filtered) > 1:
+            matched_church = filtered[0]
+        else:
+            failed += 1
+            errors.append(
+                f"Row {row_num}: Church '{church_name}' does not match circuit '{circuit_name}' / zone '{zone_name}'."
+            )
+            continue
+
+        dedup_key = (
+            last_name.lower(),
+            first_name.lower(),
+            suffix.lower(),
+            matched_church.id,
+        )
+        if dedup_key in existing_keys:
+            skipped += 1
+            continue
+
+        prereg = PreRegistration(
+            last_name=last_name,
+            first_name=first_name,
+            middle_name=middle_name,
+            suffix=suffix,
+            nickname=nickname,
+            age=age,
+            role=norm_role,
+            is_pk=parse_bool_flag(is_pk_raw, default=False),
+            concerns=concerns if concerns.strip() else "NA",
+            contact_number=contact_number,
+            amount_paid=parsed_amount,
+            reference_number=reference_number,
+            status="pending",
+            submission_date=utcnow(),
+            zone_id=matched_church.circuit.zone_id,
+            circuit_id=matched_church.circuit_id,
+            church_id=matched_church.id,
+        )
+        db.add(prereg)
+        existing_keys.add(dedup_key)
+        imported += 1
+
+    db.commit()
+    return CsvImportResponse(
+        imported=imported,
+        skipped=skipped,
+        failed=failed,
+        errors=errors,
+    )
+
+
+@router.post(
+    "/api/pre-registrations",
+    response_model=PreRegistrationOut,
+    status_code=status.HTTP_201_CREATED,
+)
+def admin_create_pre_registration(
+    payload: PreRegistrationCreate,
+    db: Session = Depends(get_db),
+    _user: User = Depends(get_current_user),
+) -> PreRegistrationOut:
+    validate_org_hierarchy(db, payload.zone_id, payload.circuit_id, payload.church_id)
+
+    prereg = PreRegistration(
+        last_name=payload.last_name,
+        first_name=payload.first_name,
+        middle_name=payload.middle_name,
+        suffix=payload.suffix,
+        nickname=payload.nickname,
+        age=payload.age,
+        role=payload.role,
+        is_pk=payload.is_pk,
+        concerns=payload.concerns,
+        contact_number=payload.contact_number,
+        amount_paid=payload.amount_paid,
+        reference_number=payload.reference_number,
+        status=payload.status,
+        submission_date=utcnow(),
+        zone_id=payload.zone_id,
+        circuit_id=payload.circuit_id,
+        church_id=payload.church_id,
+    )
+    db.add(prereg)
+    db.commit()
+
+    loaded = _load_prereg_or_404(db, prereg.id)
+    return prereg_to_out(loaded)
+
+
+# ---------------------------------------------------------------------------
+# Parameterized Admin Pre-Registration Routes (/{prereg_id})
+# ---------------------------------------------------------------------------
+
+
+@router.get("/api/pre-registrations/{prereg_id}", response_model=PreRegistrationOut)
+def get_pre_registration(
+    prereg_id: int,
+    db: Session = Depends(get_db),
+    _user: User = Depends(get_current_user),
+) -> PreRegistrationOut:
+    prereg = _load_prereg_or_404(db, prereg_id)
+    return prereg_to_out(prereg)
+
+
+@router.put("/api/pre-registrations/{prereg_id}", response_model=PreRegistrationOut)
+def update_pre_registration(
+    prereg_id: int,
+    payload: PreRegistrationUpdate,
+    db: Session = Depends(get_db),
+    _user: User = Depends(get_current_user),
+) -> PreRegistrationOut:
+    prereg = _load_prereg_or_404(db, prereg_id)
+    data = payload.model_dump(exclude_unset=True)
+
+    new_zone_id = data.get("zone_id", prereg.zone_id)
+    new_circuit_id = data.get("circuit_id", prereg.circuit_id)
+    new_church_id = data.get("church_id", prereg.church_id)
+    validate_org_hierarchy(db, new_zone_id, new_circuit_id, new_church_id)
+
+    for field_name, value in data.items():
+        if field_name == "concerns" and (value is None or not str(value).strip()):
+            value = "NA"
+        setattr(prereg, field_name, value)
+
+    db.commit()
+    refreshed = _load_prereg_or_404(db, prereg.id)
+    return prereg_to_out(refreshed)
+
+
+@router.delete("/api/pre-registrations/{prereg_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_pre_registration(
+    prereg_id: int,
+    db: Session = Depends(get_db),
+    _user: User = Depends(get_current_user),
+) -> Response:
+    prereg = db.get(PreRegistration, prereg_id)
+    if prereg is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Pre-registration not found.",
+        )
+
+    # Remove uploaded proof file if it exists on disk
+    if prereg.proof_of_payment:
+        file_path = UPLOAD_DIR / Path(prereg.proof_of_payment).name
+        if file_path.is_file():
+            try:
+                file_path.unlink()
+            except OSError:
+                pass
+
+    db.delete(prereg)
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post(
+    "/api/pre-registrations/{prereg_id}/approve",
+    response_model=PreRegistrationApproveResponse,
+)
+def approve_pre_registration(
+    prereg_id: int,
+    db: Session = Depends(get_db),
+    _user: User = Depends(get_current_user),
+) -> PreRegistrationApproveResponse:
+    """Approve a pre-registration and convert it into a confirmed Delegate record."""
+    prereg = _load_prereg_or_404(db, prereg_id)
+
+    if prereg.status == "approved":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Pre-registration has already been approved.",
+        )
+
+    validate_org_hierarchy(db, prereg.zone_id, prereg.circuit_id, prereg.church_id)
+    assert_unique_delegate(
+        db,
+        last_name=prereg.last_name,
+        first_name=prereg.first_name,
+        suffix=prereg.suffix or "",
+        church_id=prereg.church_id,
+    )
+
+    delegate = Delegate(
+        last_name=prereg.last_name,
+        first_name=prereg.first_name,
+        middle_name=prereg.middle_name,
+        suffix=prereg.suffix or "",
+        nickname=prereg.nickname,
+        age=prereg.age,
+        role=prereg.role,
+        is_pk=bool(prereg.is_pk),
+        concerns=prereg.concerns or "NA",
+        zone_id=prereg.zone_id,
+        circuit_id=prereg.circuit_id,
+        church_id=prereg.church_id,
+    )
+    prereg.status = "approved"
+    db.add(delegate)
+
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        full_name = format_delegate_full_name(prereg.first_name, prereg.last_name, prereg.suffix or "")
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Duplicate delegate: {full_name} is already registered in this church.",
+        ) from exc
+
+    loaded_prereg = _load_prereg_or_404(db, prereg.id)
+    loaded_delegate = db.scalar(
+        select(Delegate)
+        .options(
+            joinedload(Delegate.zone),
+            joinedload(Delegate.circuit),
+            joinedload(Delegate.church),
+        )
+        .where(Delegate.id == delegate.id)
+    )
+    assert loaded_delegate is not None
+
+    return PreRegistrationApproveResponse(
+        pre_registration=prereg_to_out(loaded_prereg),
+        delegate=delegate_to_out(loaded_delegate),
+    )

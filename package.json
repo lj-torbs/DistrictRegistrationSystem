@@ -1,0 +1,14 @@
+{
+  "name": "district-registration-system",
+  "version": "1.0.0",
+  "private": true,
+  "description": "NEMD District Registration System (ZoneID v2) — Docker & Orchestration Scripts",
+  "scripts": {
+    "start:all": "powershell -ExecutionPolicy Bypass -File scripts/start-all.ps1",
+    "start:rebuild": "powershell -ExecutionPolicy Bypass -File scripts/start-all.ps1 -Rebuild",
+    "stop:all": "docker compose down",
+    "restart:all": "docker compose restart",
+    "logs:all": "docker compose logs -f",
+    "status:all": "docker compose ps"
+  }
+}

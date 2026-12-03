@@ -1,0 +1,82 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    font-family: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  }
+
+  body {
+    color: #2d1b0a;
+    background-color: #fffbf0;
+    background-image:
+      radial-gradient(ellipse 68% 48% at 96% 0%, rgba(250, 204, 21, 0.22), transparent 68%),
+      radial-gradient(ellipse 52% 42% at 6% 100%, rgba(217, 130, 24, 0.1), transparent 65%);
+    background-attachment: fixed;
+  }
+}
+
+@layer components {
+  .fi-card {
+    @apply rounded-2xl border border-amber-200/75 bg-white/95 shadow-card backdrop-blur-[2px];
+  }
+
+  .fi-input {
+    @apply block w-full rounded-lg border border-amber-900/15 bg-white px-3 py-2 text-sm text-stone-900 placeholder:text-stone-400 shadow-sm transition focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-400/30 disabled:cursor-not-allowed disabled:bg-amber-50/40 disabled:text-stone-500;
+  }
+
+  select.fi-input {
+    display: inline-block;
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    appearance: none;
+    padding-right: 2rem;
+    background-repeat: no-repeat;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3E%3Cpath stroke='%239a570d' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.75' d='M6 8l4 4 4-4'/%3E%3C/svg%3E");
+    background-position: right 0.6rem center;
+    background-size: 1.1rem 1.1rem;
+  }
+
+  .fi-label {
+    @apply mb-1.5 block text-sm font-medium text-stone-700;
+  }
+
+  .fi-btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-[#b5670d] via-[#d38415] to-[#e49d1e] px-4 py-2 text-sm font-semibold text-white shadow-sm shadow-amber-900/15 transition hover:from-[#9d570a] hover:via-[#bf7510] hover:to-[#d38e15] hover:shadow-md focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .fi-btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-amber-200/90 bg-white px-4 py-2 text-sm font-semibold text-stone-700 shadow-sm transition hover:border-amber-300 hover:bg-amber-50/70 hover:text-amber-950 focus:outline-none focus:ring-2 focus:ring-amber-400/30 focus:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .fi-btn-danger {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-rose-700 focus:outline-none focus:ring-2 focus:ring-rose-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .fi-btn-success {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .sidlak-sunburst {
+    background:
+      radial-gradient(circle at 92% 35%, rgba(255, 251, 225, 0.92) 0%, rgba(253, 224, 71, 0.55) 26%, rgba(217, 134, 24, 0.2) 55%, transparent 75%),
+      linear-gradient(125deg, #8f4e0c 0%, #c67b18 44%, #e5a325 76%, #f8dc6d 100%);
+  }
+}
+
+/* Warm golden scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #e2c58f;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #c79a4b;
+}
