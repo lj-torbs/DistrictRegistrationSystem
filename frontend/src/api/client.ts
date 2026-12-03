@@ -25,6 +25,20 @@ import type {
 
 export const TOKEN_STORAGE_KEY = 'zoneid_access_token';
 
+/**
+ * Optional backend origin (e.g. "https://sidlak-backend.onrender.com") when frontend is hosted on Vercel.
+ * Leave unset in local dev / Docker where Vite/Nginx proxies `/api` and `/uploads` on the same origin.
+ */
+export const API_ORIGIN = (import.meta.env.VITE_API_URL || '').trim().replace(/\/+$/, '');
+
+export function resolveAssetUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  if (url.startsWith('http://') || url.startsWith('https://')) {
+    return url;
+  }
+  return `${API_ORIGIN}${url.startsWith('/') ? '' : '/'}${url}`;
+}
+
 export class ApiError extends Error {
   status: number;
   detail: unknown;
@@ -128,7 +142,7 @@ async function request<T>(
     headers['Content-Type'] = 'application/json';
   }
 
-  const res = await fetch(`/api${path}`, {
+  const res = await fetch(`${API_ORIGIN}/api${path}`, {
     method,
     headers,
     body:

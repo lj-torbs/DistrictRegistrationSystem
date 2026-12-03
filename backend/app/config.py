@@ -8,8 +8,28 @@ load_dotenv()
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-DATABASE_URL: str = os.getenv("DATABASE_URL", "sqlite:///./data/zoneid.db")
+
+def _normalize_database_url(raw_url: str) -> str:
+    """Normalize PostgreSQL URLs (e.g. Supabase/Render) to SQLAlchemy's psycopg v3 dialect."""
+    url = raw_url.strip()
+    if url.startswith("postgres://"):
+        return "postgresql+psycopg://" + url[len("postgres://") :]
+    if url.startswith("postgresql://") and "+psycopg" not in url.split("://", 1)[0]:
+        return "postgresql+psycopg://" + url[len("postgresql://") :]
+    return url
+
+
+DATABASE_URL: str = _normalize_database_url(
+    os.getenv("DATABASE_URL", "sqlite:///./data/zoneid.db")
+)
 UPLOAD_DIR: Path = Path(os.getenv("UPLOAD_DIR", "./uploads")).resolve()
+
+# Optional Supabase Storage (for persistent GCash screenshot uploads on serverless/ephemeral hosts like Render)
+SUPABASE_URL: str = os.getenv("SUPABASE_URL", "").strip().rstrip("/")
+SUPABASE_SERVICE_ROLE_KEY: str = (
+    os.getenv("SUPABASE_SERVICE_ROLE_KEY") or os.getenv("SUPABASE_KEY") or ""
+).strip()
+SUPABASE_STORAGE_BUCKET: str = os.getenv("SUPABASE_STORAGE_BUCKET", "payment-proofs").strip()
 
 JWT_SECRET_KEY: str = (
     os.getenv("JWT_SECRET_KEY")

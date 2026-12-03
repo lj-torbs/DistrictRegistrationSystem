@@ -194,7 +194,7 @@ class PreRegistration(Base):
     contact_number: Mapped[str | None] = mapped_column(String(50), nullable=True)
     amount_paid: Mapped[float | None] = mapped_column(Float, nullable=True)
     reference_number: Mapped[str | None] = mapped_column(String(120), nullable=True)
-    proof_of_payment: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    proof_of_payment: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(String(20), default="pending", index=True, nullable=False)
     submission_date: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, nullable=False
@@ -227,6 +227,6 @@ class PreRegistration(Base):
     def proof_of_payment_url(self) -> str | None:
         if not self.proof_of_payment:
             return None
-        if self.proof_of_payment.startswith("/uploads/"):
+        if self.proof_of_payment.startswith(("http://", "https://", "/uploads/")):
             return self.proof_of_payment
         return f"/uploads/{self.proof_of_payment}"

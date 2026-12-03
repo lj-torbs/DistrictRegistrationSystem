@@ -24,13 +24,18 @@ def _ensure_storage_directories() -> None:
 
 _ensure_storage_directories()
 
-connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
+is_sqlite = DATABASE_URL.startswith("sqlite")
+connect_args = {"check_same_thread": False} if is_sqlite else {}
+engine_kwargs: dict = {
+    "connect_args": connect_args,
+    "future": True,
+}
+if not is_sqlite:
+    # Keep Supabase / Render pooled PostgreSQL connections healthy across idle periods
+    engine_kwargs["pool_pre_ping"] = True
+    engine_kwargs["pool_recycle"] = 300
 
-engine = create_engine(
-    DATABASE_URL,
-    connect_args=connect_args,
-    future=True,
-)
+engine = create_engine(DATABASE_URL, **engine_kwargs)
 
 
 @event.listens_for(Engine, "connect")

@@ -15,7 +15,7 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import { api, ApiError } from '../api/client';
+import { api, ApiError, resolveAssetUrl } from '../api/client';
 import type {
   Church,
   Circuit,
@@ -578,7 +578,7 @@ export const PreRegistrationsPage: React.FC = () => {
                               title="Click to inspect GCash screenshot"
                             >
                               <img
-                                src={pr.proof_of_payment_url}
+                                src={resolveAssetUrl(pr.proof_of_payment_url) || ''}
                                 alt="GCash Proof"
                                 className="h-full w-full object-cover transition group-hover:scale-105"
                               />
@@ -669,7 +669,7 @@ export const PreRegistrationsPage: React.FC = () => {
           <>
             {proofPreview?.proof_of_payment_url && (
               <a
-                href={proofPreview.proof_of_payment_url}
+                href={resolveAssetUrl(proofPreview.proof_of_payment_url) || '#'}
                 target="_blank"
                 rel="noreferrer"
                 className="fi-btn-secondary"
@@ -698,7 +698,7 @@ export const PreRegistrationsPage: React.FC = () => {
         {proofPreview?.proof_of_payment_url && (
           <div className="flex flex-col items-center justify-center rounded-xl bg-slate-900/5 p-3">
             <img
-              src={proofPreview.proof_of_payment_url}
+              src={resolveAssetUrl(proofPreview.proof_of_payment_url) || ''}
               alt="GCash Payment Proof"
               className="max-h-[60vh] rounded-lg object-contain shadow-md"
             />

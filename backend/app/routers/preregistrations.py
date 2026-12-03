@@ -6,12 +6,20 @@ from pathlib import Path
 import uuid
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile, status
+import httpx
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
 from app.auth import get_current_user
-from app.config import ALLOWED_UPLOAD_EXTENSIONS, MAX_UPLOAD_SIZE_BYTES, UPLOAD_DIR
+from app.config import (
+    ALLOWED_UPLOAD_EXTENSIONS,
+    MAX_UPLOAD_SIZE_BYTES,
+    SUPABASE_SERVICE_ROLE_KEY,
+    SUPABASE_STORAGE_BUCKET,
+    SUPABASE_URL,
+    UPLOAD_DIR,
+)
 from app.database import get_db
 from app.models import Church, Circuit, Delegate, PreRegistration, User, Zone, utcnow
 from app.schemas import (
@@ -57,7 +65,7 @@ def _load_prereg_or_404(db: Session, prereg_id: int) -> PreRegistration:
 
 
 async def _save_proof_upload(upload: UploadFile | None) -> str | None:
-    """Validate and save an uploaded proof-of-payment file to UPLOAD_DIR."""
+    """Validate and store proof-of-payment in Supabase Storage (when configured) or local UPLOAD_DIR."""
     if upload is None or not upload.filename:
         return None
 
@@ -79,8 +87,38 @@ async def _save_proof_upload(upload: UploadFile | None) -> str | None:
             detail=f"Uploaded file exceeds maximum allowed size of {max_mb}MB.",
         )
 
-    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
     safe_name = f"proof_{uuid.uuid4().hex}{ext}"
+
+    # Persistent cloud upload via Supabase Storage when configured (Render/cloud mode)
+    if SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY:
+        upload_url = f"{SUPABASE_URL}/storage/v1/object/{SUPABASE_STORAGE_BUCKET}/{safe_name}"
+        content_type = upload.content_type or "application/octet-stream"
+        headers = {
+            "Authorization": f"Bearer {SUPABASE_SERVICE_ROLE_KEY}",
+            "apikey": SUPABASE_SERVICE_ROLE_KEY,
+            "Content-Type": content_type,
+            "x-upsert": "true",
+        }
+        try:
+            async with httpx.AsyncClient(timeout=20.0) as client:
+                resp = await client.post(upload_url, content=content, headers=headers)
+            if resp.status_code not in (200, 201):
+                raise HTTPException(
+                    status_code=status.HTTP_502_BAD_GATEWAY,
+                    detail=f"Failed to upload payment proof to Supabase Storage ({resp.status_code}).",
+                )
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail=f"Unable to reach Supabase Storage: {exc}",
+            ) from exc
+
+        return f"{SUPABASE_URL}/storage/v1/object/public/{SUPABASE_STORAGE_BUCKET}/{safe_name}"
+
+    # Local filesystem fallback (Docker Desktop / local development)
+    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
     dest = UPLOAD_DIR / safe_name
     dest.write_bytes(content)
     return safe_name
