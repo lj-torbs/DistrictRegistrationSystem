@@ -1,0 +1,65 @@
+# Production Docker Compose for Dokploy (Oracle Cloud Always Free / any Linux VPS)
+# - Do NOT bind host ports (Dokploy's Traefik handles HTTPS 80/443 -> frontend:80)
+# - Backend stays private on internal network; Nginx proxies /api & /uploads to backend:8000
+# - SQLite DB & GCash payment uploads persist in named volumes across redeploys
+
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    expose:
+      - "8000"
+    environment:
+      - DATABASE_URL=sqlite:////app/data/zoneid.db
+      - UPLOAD_DIR=/app/uploads
+      - JWT_SECRET_KEY=${JWT_SECRET_KEY:-change-me-in-dokploy-env-settings}
+      - CORS_ORIGINS=${CORS_ORIGINS:-*}
+    volumes:
+      - zoneid_db:/app/data
+      - zoneid_uploads:/app/uploads
+    networks:
+      - internal
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request, sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/api/health', timeout=3).status == 200 else 1)"
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    expose:
+      - "80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - internal
+      - dokploy-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/ >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+networks:
+  internal:
+    driver: bridge
+  dokploy-network:
+    external: true
+
+volumes:
+  zoneid_db:
+  zoneid_uploads:

@@ -11,9 +11,11 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 DATABASE_URL: str = os.getenv("DATABASE_URL", "sqlite:///./data/zoneid.db")
 UPLOAD_DIR: Path = Path(os.getenv("UPLOAD_DIR", "./uploads")).resolve()
 
-JWT_SECRET_KEY: str = os.getenv(
-    "JWT_SECRET_KEY",
-    os.getenv("SECRET_KEY", "zoneid-nemd-dev-secret-change-in-production-2025"),
+JWT_SECRET_KEY: str = (
+    os.getenv("JWT_SECRET_KEY")
+    or os.getenv("JWT_SECRET")
+    or os.getenv("SECRET_KEY")
+    or "zoneid-nemd-dev-secret-change-in-production-2025"
 )
 JWT_ALGORITHM: str = os.getenv("JWT_ALGORITHM", "HS256")
 JWT_EXPIRE_MINUTES: int = int(os.getenv("JWT_EXPIRE_MINUTES", "1440"))
