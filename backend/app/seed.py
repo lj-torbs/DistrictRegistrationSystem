@@ -1,6 +1,7 @@
 """Idempotent database seeder for NEMD hierarchy, default admins, and sample delegates."""
 
 import logging
+import os
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -426,8 +427,9 @@ def seed_database(db: Session) -> None:
             total_churches,
         )
 
+    seed_samples = os.getenv("SEED_SAMPLE_DELEGATES", "false").strip().lower() in ("1", "true", "yes")
     delegates_count = db.scalar(select(func.count(Delegate.id))) or 0
-    if delegates_count == 0 and (seeded_hierarchy_now or zones_count > 0):
+    if seed_samples and delegates_count == 0 and (seeded_hierarchy_now or zones_count > 0):
         churches_by_name: dict[str, Church] = {
             c.church_name: c
             for c in db.scalars(select(Church)).all()
