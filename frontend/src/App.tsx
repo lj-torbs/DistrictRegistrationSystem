@@ -3,9 +3,9 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { ToastProvider } from './context/ToastContext';
 import { ProtectedRoute } from './components/ProtectedRoute';
+import { AdminRoute } from './components/AdminRoute';
 import { Layout } from './components/Layout';
 import { LoginPage } from './pages/LoginPage';
-import { RegisterPage } from './pages/RegisterPage';
 import { PublicPreRegistrationPage } from './pages/PublicPreRegistrationPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { DelegatesPage } from './pages/DelegatesPage';
@@ -17,6 +17,7 @@ import { CircuitsPage } from './pages/CircuitsPage';
 import { ChurchesPage } from './pages/ChurchesPage';
 import { ExpensesPage } from './pages/ExpensesPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { OfficersPage } from './pages/OfficersPage';
 
 export const App: React.FC = () => {
   return (
@@ -26,10 +27,10 @@ export const App: React.FC = () => {
           <Routes>
             {/* Public Routes */}
             <Route path="/login" element={<LoginPage />} />
-            <Route path="/register" element={<RegisterPage />} />
+            <Route path="/register" element={<Navigate to="/login" replace />} />
             <Route path="/pre-registration" element={<PublicPreRegistrationPage />} />
 
-            {/* Authenticated Admin Routes */}
+            {/* Authenticated Officer & Admin Routes */}
             <Route element={<ProtectedRoute />}>
               <Route element={<Layout />}>
                 <Route path="/dashboard" element={<DashboardPage />} />
@@ -42,6 +43,9 @@ export const App: React.FC = () => {
                 <Route path="/churches" element={<ChurchesPage />} />
                 <Route path="/expenses" element={<ExpensesPage />} />
                 <Route path="/settings" element={<SettingsPage />} />
+                <Route element={<AdminRoute />}>
+                  <Route path="/officers" element={<OfficersPage />} />
+                </Route>
               </Route>
             </Route>
 

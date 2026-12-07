@@ -11,6 +11,7 @@ import {
   LogOut,
   MapPin,
   Menu,
+  ShieldCheck,
   SlidersHorizontal,
   UserPlus,
   Users,
@@ -109,6 +110,7 @@ const ROUTE_TITLES: Record<string, string> = {
   '/churches': 'Churches & Contribution Checklist',
   '/expenses': 'Expenses & Cash Flow',
   '/settings': 'Event & Fee Settings',
+  '/officers': 'Officer Management',
 };
 
 export const Layout: React.FC = () => {
@@ -135,7 +137,24 @@ export const Layout: React.FC = () => {
     });
   };
 
+  const navGroups: NavGroup[] = user?.is_admin
+    ? [
+        ...NAV_GROUPS,
+        {
+          label: 'Administration',
+          items: [
+            {
+              to: '/officers',
+              label: 'Officers',
+              icon: <ShieldCheck className="h-[18px] w-[18px]" />,
+            },
+          ],
+        },
+      ]
+    : NAV_GROUPS;
+
   const pageTitle = ROUTE_TITLES[location.pathname] || 'SIDLAK 2026';
+  const roleCaption = user?.role_label || (user?.is_admin ? 'Administrator' : 'Officer');
   const initials = (user?.name || 'Admin')
     .split(' ')
     .map((p) => p[0])
@@ -201,7 +220,7 @@ export const Layout: React.FC = () => {
 
       {/* Nav links */}
       <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
-        {NAV_GROUPS.map((group) => (
+        {navGroups.map((group) => (
           <div key={group.label}>
             {(!collapsed || isMobile) && (
               <div className="mb-1.5 px-2.5 text-[10px] font-bold uppercase tracking-widest text-amber-900/45">
@@ -377,7 +396,7 @@ export const Layout: React.FC = () => {
                   {user?.name || 'Admin'}
                 </p>
                 <p className="text-[11px] leading-tight text-stone-500">
-                  {user?.email}
+                  {user?.email} · {roleCaption}
                 </p>
               </div>
             </div>

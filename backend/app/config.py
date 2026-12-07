@@ -31,12 +31,23 @@ SUPABASE_SERVICE_ROLE_KEY: str = (
 ).strip()
 SUPABASE_STORAGE_BUCKET: str = os.getenv("SUPABASE_STORAGE_BUCKET", "payment-proofs").strip()
 
+_INSECURE_DEV_JWT_SECRET = "zoneid-nemd-dev-secret-change-in-production-2025"
+IS_LOCAL_SQLITE: bool = DATABASE_URL.startswith("sqlite")
 JWT_SECRET_KEY: str = (
     os.getenv("JWT_SECRET_KEY")
     or os.getenv("JWT_SECRET")
     or os.getenv("SECRET_KEY")
-    or "zoneid-nemd-dev-secret-change-in-production-2025"
+    or _INSECURE_DEV_JWT_SECRET
 )
+if JWT_SECRET_KEY == _INSECURE_DEV_JWT_SECRET and not IS_LOCAL_SQLITE:
+    # A publicly known signing key would let anyone forge officer tokens.
+    raise RuntimeError(
+        "JWT_SECRET_KEY must be set to a long random value when using a non-SQLite database."
+    )
+
+# Bootstrap officer account. Required (via env) outside local SQLite development.
+ADMIN_USERNAME: str = os.getenv("ADMIN_USERNAME", "").strip()
+ADMIN_PASSWORD: str = os.getenv("ADMIN_PASSWORD", "")
 JWT_ALGORITHM: str = os.getenv("JWT_ALGORITHM", "HS256")
 JWT_EXPIRE_MINUTES: int = int(os.getenv("JWT_EXPIRE_MINUTES", "1440"))
 

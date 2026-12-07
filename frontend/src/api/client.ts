@@ -19,6 +19,9 @@ import type {
   ExpenseVoucher,
   ExpenseVoucherCreatePayload,
   ExpenseVoucherUpdatePayload,
+  Officer,
+  OfficerCreatePayload,
+  OfficerUpdatePayload,
   PaginatedResponse,
   PreRegistration,
   PreRegistrationCreate,
@@ -188,13 +191,24 @@ export const api = {
         body: { email, password },
         auth: false,
       }),
-    register: (name: string, email: string, password: string) =>
-      request<AuthResponse>('/auth/register', {
-        method: 'POST',
-        body: { name, email, password },
-        auth: false,
-      }),
     me: () => request<User>('/auth/me'),
+  },
+
+  // Officers (Admin only)
+  officers: {
+    list: (params?: { search?: string; status?: string }) =>
+      request<Officer[]>(`/officers${buildQuery(params)}`),
+    create: (data: OfficerCreatePayload) =>
+      request<Officer>('/officers', { method: 'POST', body: data }),
+    update: (id: number, data: OfficerUpdatePayload) =>
+      request<Officer>(`/officers/${id}`, { method: 'PUT', body: data }),
+    resetPassword: (id: number, password: string) =>
+      request<Officer>(`/officers/${id}/reset-password`, {
+        method: 'POST',
+        body: { password },
+      }),
+    delete: (id: number) =>
+      request<void>(`/officers/${id}`, { method: 'DELETE', responseType: 'void' }),
   },
 
   // Public (no auth)

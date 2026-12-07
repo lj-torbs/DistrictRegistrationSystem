@@ -12,6 +12,7 @@ from app.models import (
     EventSettings,
     ExpenseVoucher,
     PreRegistration,
+    User,
     compute_age_category,
 )
 
@@ -136,6 +137,120 @@ class UserOut(BaseModel):
     id: int
     name: str
     email: str
+    is_admin: bool = False
+    is_active: bool = True
+    role_label: str | None = None
+    created_at: datetime | None = None
+
+
+class OfficerOut(UserOut):
+    updated_at: datetime | None = None
+
+
+def _normalize_username_input(value: object) -> object:
+    if not isinstance(value, str):
+        return value
+    cleaned = value.strip().lower()
+    if any(ch.isspace() for ch in cleaned):
+        raise ValueError("Username or email cannot contain spaces.")
+    return cleaned
+
+
+class OfficerCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=150)
+    email: str = Field(
+        min_length=2,
+        max_length=255,
+        validation_alias=AliasChoices("email", "username"),
+    )
+    password: str = Field(min_length=10, max_length=128)
+    role_label: str | None = Field(default=None, max_length=80)
+    is_admin: bool = False
+    is_active: bool = True
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def strip_name(cls, v: object) -> object:
+        if not isinstance(v, str):
+            return v
+        cleaned = v.strip()
+        if not cleaned:
+            raise ValueError("Name cannot be blank.")
+        return cleaned
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def clean_email(cls, v: object) -> object:
+        return _normalize_username_input(v)
+
+    @field_validator("password")
+    @classmethod
+    def validate_password_not_blank(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("Password cannot be blank.")
+        return v
+
+    @field_validator("role_label", mode="before")
+    @classmethod
+    def clean_role_label(cls, v: object) -> object:
+        if isinstance(v, str):
+            return normalize_optional_str(v)
+        return v
+
+
+class OfficerUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=150)
+    email: str | None = Field(
+        default=None,
+        min_length=2,
+        max_length=255,
+        validation_alias=AliasChoices("email", "username"),
+    )
+    role_label: str | None = Field(default=None, max_length=80)
+    is_admin: bool | None = None
+    is_active: bool | None = None
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def strip_name(cls, v: object) -> object:
+        if v is None or not isinstance(v, str):
+            return v
+        cleaned = v.strip()
+        if not cleaned:
+            raise ValueError("Name cannot be blank.")
+        return cleaned
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def clean_email(cls, v: object) -> object:
+        if v is None:
+            return None
+        return _normalize_username_input(v)
+
+    @field_validator("role_label", mode="before")
+    @classmethod
+    def clean_role_label(cls, v: object) -> object:
+        if isinstance(v, str):
+            return normalize_optional_str(v)
+        return v
+
+    @model_validator(mode="after")
+    def reject_explicit_nulls(self) -> "OfficerUpdate":
+        for field_name in ("name", "email", "is_admin", "is_active"):
+            if field_name in self.model_fields_set and getattr(self, field_name) is None:
+                raise ValueError(f"{field_name} cannot be null.")
+        return self
+
+
+class OfficerPasswordReset(BaseModel):
+    password: str = Field(min_length=10, max_length=128)
+
+    @field_validator("password")
+    @classmethod
+    def validate_password_not_blank(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("Password cannot be blank.")
+        return v
 
 
 class LoginRequest(BaseModel):
@@ -146,7 +261,7 @@ class LoginRequest(BaseModel):
 class RegisterRequest(BaseModel):
     name: str = Field(min_length=1, max_length=150)
     email: str = Field(min_length=1, max_length=255)
-    password: str = Field(min_length=6, max_length=128)
+    password: str = Field(min_length=10, max_length=128)
 
     @field_validator("name")
     @classmethod
@@ -815,6 +930,31 @@ class CashFlowSummaryOut(BaseModel):
 # ---------------------------------------------------------------------------
 # ORM -> Schema Serializers
 # ---------------------------------------------------------------------------
+
+
+def user_to_out(user: User) -> UserOut:
+    return UserOut(
+        id=user.id,
+        name=user.name,
+        email=user.email,
+        is_admin=bool(user.is_admin),
+        is_active=bool(user.is_active),
+        role_label=user.role_label,
+        created_at=_ensure_utc(user.created_at) if user.created_at is not None else None,
+    )
+
+
+def officer_to_out(user: User) -> OfficerOut:
+    return OfficerOut(
+        id=user.id,
+        name=user.name,
+        email=user.email,
+        is_admin=bool(user.is_admin),
+        is_active=bool(user.is_active),
+        role_label=user.role_label,
+        created_at=_ensure_utc(user.created_at) if user.created_at is not None else None,
+        updated_at=_ensure_utc(user.updated_at) if user.updated_at is not None else None,
+    )
 
 
 def settings_to_out(event_settings: EventSettings) -> EventSettingsOut:

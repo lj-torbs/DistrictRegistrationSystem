@@ -47,6 +47,35 @@ export interface User {
   id: number;
   name: string;
   email: string;
+  is_admin: boolean;
+  is_active: boolean;
+  role_label?: string | null;
+  created_at?: string | null;
+}
+
+export interface Officer extends User {
+  updated_at?: string | null;
+}
+
+export interface OfficerCreatePayload {
+  name: string;
+  email: string;
+  password: string;
+  role_label?: string | null;
+  is_admin?: boolean;
+  is_active?: boolean;
+}
+
+export interface OfficerUpdatePayload {
+  name?: string;
+  email?: string;
+  role_label?: string | null;
+  is_admin?: boolean;
+  is_active?: boolean;
+}
+
+export interface OfficerPasswordResetPayload {
+  password: string;
 }
 
 export interface AuthResponse {

@@ -546,6 +546,13 @@ def build_delegates_workbook(
         for col_idx, width in enumerate(ch_widths, start=1):
             ws_ch.column_dimensions[get_column_letter(col_idx)].width = width
 
+    # Prevent formula injection: user-supplied text starting with "=" must stay literal text.
+    for sheet in wb.worksheets:
+        for sheet_row in sheet.iter_rows():
+            for cell in sheet_row:
+                if isinstance(cell.value, str) and cell.value.startswith("="):
+                    cell.data_type = "s"
+
     output = BytesIO()
     wb.save(output)
     return output.getvalue()

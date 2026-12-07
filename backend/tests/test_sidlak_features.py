@@ -1,10 +1,12 @@
-"""Black-box acceptance and regression tests for SIDLAK 2026 R1-R5 features."""
+"""Black-box acceptance and regression tests for SIDLAK 2026 R1-R5 and Officer Management."""
 
 import base64
+import concurrent.futures
 from io import BytesIO
 from pathlib import Path
 import re
 import tempfile
+import threading
 import unittest
 import zlib
 
@@ -13,9 +15,11 @@ from openpyxl import load_workbook
 from sqlalchemy import create_engine, event, inspect, text
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.auth import hash_password, verify_password
 from app.database import Base, get_db, run_schema_migrations
 from app.main import app
-from app.models import BudgetCategory, Church, Circuit, Delegate, Zone
+from app.models import BudgetCategory, Church, Circuit, Delegate, ExpenseVoucher, User, Zone
+from app.routers.auth import reset_login_throttle
 from app.seed import DEFAULT_BUDGET_CATEGORIES, seed_budget_categories, seed_database
 
 
@@ -153,6 +157,19 @@ class TestIdempotentMigrationsAndSeeding(unittest.TestCase):
                     conn.execute(
                         text(
                             """
+                            CREATE TABLE users (
+                                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                                name VARCHAR(150) NOT NULL,
+                                email VARCHAR(255) NOT NULL UNIQUE,
+                                password_hash VARCHAR(255) NOT NULL,
+                                created_at DATETIME NOT NULL
+                            )
+                            """
+                        )
+                    )
+                    conn.execute(
+                        text(
+                            """
                             CREATE TABLE expense_vouchers (
                                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                                 voucher_number VARCHAR(30) NOT NULL UNIQUE,
@@ -183,6 +200,7 @@ class TestIdempotentMigrationsAndSeeding(unittest.TestCase):
                 church_cols = {c["name"] for c in inspector.get_columns("churches")}
                 cat_cols = {c["name"] for c in inspector.get_columns("budget_categories")}
                 voucher_cols = {c["name"] for c in inspector.get_columns("expense_vouchers")}
+                user_cols = {c["name"] for c in inspector.get_columns("users")}
 
                 self.assertTrue({"registration_type", "amount_paid", "fee_note"}.issubset(delegate_cols))
                 self.assertTrue(
@@ -204,6 +222,92 @@ class TestIdempotentMigrationsAndSeeding(unittest.TestCase):
                         "created_by_user_id",
                     }.issubset(voucher_cols)
                 )
+                self.assertTrue(
+                    {"is_admin", "is_active", "role_label", "updated_at"}.issubset(user_cols)
+                )
+            finally:
+                engine.dispose()
+
+    def test_legacy_users_migration_and_guarded_admin_promotion(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            db_path = Path(tmp_dir) / "legacy_users.db"
+            engine = _make_sqlite_engine(db_path)
+            SessionTesting = sessionmaker(autocommit=False, autoflush=False, bind=engine, class_=Session)
+            try:
+                # Legacy users table missing is_admin, is_active, role_label, updated_at
+                with engine.begin() as conn:
+                    conn.execute(
+                        text(
+                            """
+                            CREATE TABLE users (
+                                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                                name VARCHAR(150) NOT NULL,
+                                email VARCHAR(255) NOT NULL UNIQUE,
+                                password_hash VARCHAR(255) NOT NULL,
+                                created_at DATETIME NOT NULL
+                            )
+                            """
+                        )
+                    )
+                    conn.execute(
+                        text(
+                            """
+                            INSERT INTO users (name, email, password_hash, created_at)
+                            VALUES (:name1, :email1, :pw1, CURRENT_TIMESTAMP),
+                                   (:name2, :email2, :pw2, CURRENT_TIMESTAMP)
+                            """
+                        ),
+                        {
+                            "name1": "NEMD Prod Admin",
+                            "email1": "torbuloloy",
+                            "pw1": hash_password("existing-prod-password-1"),
+                            "name2": "Legacy Staff",
+                            "email2": "staff.old@nemd.org",
+                            "pw2": hash_password("staff-old-password-1"),
+                        },
+                    )
+
+                Base.metadata.create_all(bind=engine)
+                run_schema_migrations(engine)
+                run_schema_migrations(engine)
+
+                user_cols = {c["name"] for c in inspect(engine).get_columns("users")}
+                self.assertTrue(
+                    {"is_admin", "is_active", "role_label", "updated_at"}.issubset(user_cols)
+                )
+
+                with SessionTesting() as db:
+                    seed_database(db)
+
+                    tor = db.query(User).filter(User.email == "torbuloloy").one()
+                    staff = db.query(User).filter(User.email == "staff.old@nemd.org").one()
+
+                    # Existing torbuloloy row promoted without overwriting name or password_hash
+                    self.assertTrue(tor.is_admin)
+                    self.assertTrue(tor.is_active)
+                    self.assertEqual(tor.role_label, "System Admin")
+                    self.assertEqual(tor.name, "NEMD Prod Admin")
+                    self.assertTrue(verify_password("existing-prod-password-1", tor.password_hash))
+
+                    # Non-admin legacy staff stays regular active officer
+                    self.assertFalse(staff.is_admin)
+                    self.assertTrue(staff.is_active)
+
+                    # Once another active admin exists, intentional demotion/deactivation of
+                    # torbuloloy must NOT be overwritten by subsequent seed_database() runs.
+                    staff.is_admin = True
+                    staff.is_active = True
+                    tor.is_admin = False
+                    tor.is_active = False
+                    db.commit()
+
+                    seed_database(db)
+                    db.refresh(tor)
+                    db.refresh(staff)
+                    self.assertFalse(tor.is_admin)
+                    self.assertFalse(tor.is_active)
+                    self.assertTrue(staff.is_admin)
+                    self.assertTrue(staff.is_active)
             finally:
                 engine.dispose()
 
@@ -274,21 +378,46 @@ class SidlakApiTestCase(unittest.TestCase):
 
         app.dependency_overrides[get_db] = override_get_db
         self.client = TestClient(app)
+        reset_login_throttle()
 
-        # Register a non-admin officer/treasurer account for RBAC verification
-        reg_resp = self.client.post(
-            "/api/auth/register",
+        # Log in as bootstrap administrator (torbuloloy)
+        admin_login = self.client.post(
+            "/api/auth/login", json={"email": "torbuloloy", "password": "ljgwapo"}
+        )
+        self.assertEqual(admin_login.status_code, 200, admin_login.text)
+        admin_payload = admin_login.json()
+        self.admin_token = admin_payload["access_token"]
+        self.admin_headers = {"Authorization": f"Bearer {self.admin_token}"}
+        self.admin_user_id = admin_payload["user"]["id"]
+
+        # Create a non-admin officer/treasurer account via Admin Officer Management API
+        create_officer_resp = self.client.post(
+            "/api/officers",
+            headers=self.admin_headers,
             json={
                 "name": "Treasurer Jane",
                 "email": "treasurer.jane@nemd.org",
                 "password": "officer-password-123",
+                "role_label": "Treasurer",
+                "is_admin": False,
+                "is_active": True,
             },
         )
-        self.assertEqual(reg_resp.status_code, 201, reg_resp.text)
-        self.officer_token = reg_resp.json()["access_token"]
+        self.assertEqual(create_officer_resp.status_code, 201, create_officer_resp.text)
+        self.officer_user_id = create_officer_resp.json()["id"]
+
+        # Log in as the regular non-admin officer so existing R1-R4 tests run as non-admin
+        officer_login = self.client.post(
+            "/api/auth/login",
+            json={"email": "treasurer.jane@nemd.org", "password": "officer-password-123"},
+        )
+        self.assertEqual(officer_login.status_code, 200, officer_login.text)
+        self.officer_token = officer_login.json()["access_token"]
         self.officer_headers = {"Authorization": f"Bearer {self.officer_token}"}
+        self.headers = self.officer_headers
 
     def tearDown(self) -> None:
+        reset_login_throttle()
         app.dependency_overrides.clear()
         self.engine.dispose()
         self._tmp_dir.cleanup()
@@ -596,6 +725,42 @@ class TestR2FlexibleDelegateFeesAndExcelExport(SidlakApiTestCase):
 class TestR3AndR4ExpensesVouchersCashFlowAndPDFs(SidlakApiTestCase):
     """R3 & R4: Officer RBAC, 9 budget categories, vouchers, sukli, negative cash flow, and ReportLab PDFs."""
 
+    def test_public_register_is_disabled_for_all_callers(self) -> None:
+        body = {"name": "Intruder", "email": "intruder@x.org", "password": "long-enough-pw-1"}
+        self.assertEqual(self.client.post("/api/auth/register", json=body).status_code, 403)
+        self.assertEqual(
+            self.client.post("/api/auth/register", json=body, headers=self.officer_headers).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.post("/api/auth/register", json=body, headers=self.admin_headers).status_code,
+            403,
+        )
+        # Even without a request body, public registration is unconditionally disabled (403)
+        self.assertEqual(self.client.post("/api/auth/register").status_code, 403)
+
+    def test_login_is_throttled_after_repeated_failures(self) -> None:
+        reset_login_throttle()
+        for _ in range(5):
+            r = self.client.post("/api/auth/login", json={"email": "nobody", "password": "bad"})
+            self.assertEqual(r.status_code, 401)
+        r = self.client.post("/api/auth/login", json={"email": "nobody", "password": "bad"})
+        self.assertEqual(r.status_code, 429)
+        reset_login_throttle()
+
+    def test_public_upload_rejects_mismatched_content_and_responses_have_security_headers(self) -> None:
+        data = {
+            "first_name": "Eve", "last_name": "Hacker", "age": "20",
+            "reference_number": "REF-1", "zone_id": str(self.zone_id),
+            "circuit_id": str(self.circuit_id), "church_id": str(self.church_id),
+        }
+        bad = self.client.post(
+            "/api/public/pre-registrations", data=data,
+            files={"proof_of_payment": ("x.png", b"<script>alert(1)</script>", "image/png")},
+        )
+        self.assertEqual(bad.status_code, 400, bad.text)
+        self.assertEqual(bad.headers.get("x-content-type-options"), "nosniff")
+
     def test_unauthenticated_expenses_endpoints_return_401(self) -> None:
         endpoints = [
             ("GET", "/api/expenses/categories"),
@@ -828,6 +993,466 @@ class TestR3AndR4ExpensesVouchersCashFlowAndPDFs(SidlakApiTestCase):
         self.assertIn("NORTHEASTERN MINDANAO DISTRICT", sum_text)
         self.assertIn("SIDLAK 2026", sum_text)
         self.assertIn("-PHP 1,300.00", sum_text)
+
+
+class TestOfficerManagementAndRBAC(SidlakApiTestCase):
+    """Admin-only Officer Management API, safety guards, deactivation, and regular officer RBAC."""
+
+    def test_officers_endpoints_require_authentication_and_admin(self) -> None:
+        endpoints = [
+            ("GET", "/api/officers", None),
+            (
+                "POST",
+                "/api/officers",
+                {"name": "New Officer", "email": "new.officer", "password": "valid-password-1"},
+            ),
+            ("PUT", f"/api/officers/{self.officer_user_id}", {"name": "Updated"}),
+            (
+                "POST",
+                f"/api/officers/{self.officer_user_id}/reset-password",
+                {"password": "new-valid-password-1"},
+            ),
+            ("DELETE", f"/api/officers/{self.officer_user_id}", None),
+        ]
+        for method, path, payload in endpoints:
+            unauth_resp = self.client.request(method, path, json=payload)
+            self.assertEqual(
+                unauth_resp.status_code,
+                401,
+                f"Unauthenticated {method} {path} returned {unauth_resp.status_code}",
+            )
+
+            non_admin_resp = self.client.request(
+                method, path, json=payload, headers=self.officer_headers
+            )
+            self.assertEqual(
+                non_admin_resp.status_code,
+                403,
+                f"Non-admin {method} {path} returned {non_admin_resp.status_code}",
+            )
+
+    def test_admin_officer_crud_validation_deactivation_and_fk_set_null(self) -> None:
+        # 1. Verify /api/auth/me exposes role/status flags for both admin and non-admin officer
+        admin_me = self.client.get("/api/auth/me", headers=self.admin_headers)
+        self.assertEqual(admin_me.status_code, 200, admin_me.text)
+        self.assertTrue(admin_me.json()["is_admin"])
+        self.assertTrue(admin_me.json()["is_active"])
+
+        officer_me = self.client.get("/api/auth/me", headers=self.officer_headers)
+        self.assertEqual(officer_me.status_code, 200, officer_me.text)
+        self.assertFalse(officer_me.json()["is_admin"])
+        self.assertTrue(officer_me.json()["is_active"])
+        self.assertEqual(officer_me.json()["role_label"], "Treasurer")
+
+        # 2. Validation failures on POST /api/officers
+        # Weak password (<10 chars) -> 422
+        weak_pw = self.client.post(
+            "/api/officers",
+            headers=self.admin_headers,
+            json={"name": "Short Pw", "email": "shortpw", "password": "short"},
+        )
+        self.assertEqual(weak_pw.status_code, 422, weak_pw.text)
+
+        # Whitespace-only password -> 422
+        blank_pw = self.client.post(
+            "/api/officers",
+            headers=self.admin_headers,
+            json={"name": "Blank Pw", "email": "blankpw", "password": "          "},
+        )
+        self.assertEqual(blank_pw.status_code, 422, blank_pw.text)
+
+        # Whitespace-padded short username (" a ") -> 422
+        padded_short_username = self.client.post(
+            "/api/officers",
+            headers=self.admin_headers,
+            json={"name": "Short User", "email": " a ", "password": "valid-password-1"},
+        )
+        self.assertEqual(padded_short_username.status_code, 422, padded_short_username.text)
+
+        # Internal whitespace in username -> 422
+        space_username = self.client.post(
+            "/api/officers",
+            headers=self.admin_headers,
+            json={"name": "Space User", "email": "bad user", "password": "valid-password-1"},
+        )
+        self.assertEqual(space_username.status_code, 422, space_username.text)
+
+        # Duplicate username (case-insensitive) -> 409
+        dup_resp = self.client.post(
+            "/api/officers",
+            headers=self.admin_headers,
+            json={
+                "name": "Duplicate Jane",
+                "email": "TREASURER.JANE@NEMD.ORG",
+                "password": "valid-password-1",
+            },
+        )
+        self.assertEqual(dup_resp.status_code, 409, dup_resp.text)
+
+        # 3. Create a second officer with `username` alias -> 201
+        create_resp = self.client.post(
+            "/api/officers",
+            headers=self.admin_headers,
+            json={
+                "name": "Desk Officer Mark",
+                "username": "  Mark.Desk  ",
+                "password": "mark-initial-pw-1",
+                "role_label": "Registration Desk",
+                "is_admin": False,
+                "is_active": True,
+            },
+        )
+        self.assertEqual(create_resp.status_code, 201, create_resp.text)
+        mark = create_resp.json()
+        mark_id = mark["id"]
+        self.assertEqual(mark["email"], "mark.desk")
+        self.assertEqual(mark["role_label"], "Registration Desk")
+        self.assertFalse(mark["is_admin"])
+        self.assertTrue(mark["is_active"])
+        self.assertIsNotNone(mark["updated_at"])
+
+        # 4. List & filter officers
+        list_resp = self.client.get("/api/officers?search=registration", headers=self.admin_headers)
+        self.assertEqual(list_resp.status_code, 200, list_resp.text)
+        self.assertEqual([o["id"] for o in list_resp.json()], [mark_id])
+
+        # 5. Update validation: explicit null for non-nullable fields -> 422; whitespace-padded short username -> 422
+        for bad_field in (
+            {"name": None},
+            {"email": None},
+            {"is_admin": None},
+            {"is_active": None},
+            {"username": " a "},
+        ):
+            bad_upd = self.client.put(
+                f"/api/officers/{mark_id}",
+                headers=self.admin_headers,
+                json=bad_field,
+            )
+            self.assertEqual(bad_upd.status_code, 422, f"{bad_field} -> {bad_upd.text}")
+
+        # Duplicate email on update -> 409
+        dup_upd = self.client.put(
+            f"/api/officers/{mark_id}",
+            headers=self.admin_headers,
+            json={"email": "torbuloloy"},
+        )
+        self.assertEqual(dup_upd.status_code, 409, dup_upd.text)
+
+        # Valid edit of name, email, role_label, is_admin, and clearing role_label via null
+        upd_resp = self.client.put(
+            f"/api/officers/{mark_id}",
+            headers=self.admin_headers,
+            json={
+                "name": "Mark Updated",
+                "email": "mark.updated",
+                "role_label": "Secretariat",
+                "is_admin": True,
+            },
+        )
+        self.assertEqual(upd_resp.status_code, 200, upd_resp.text)
+        self.assertEqual(upd_resp.json()["name"], "Mark Updated")
+        self.assertEqual(upd_resp.json()["email"], "mark.updated")
+        self.assertEqual(upd_resp.json()["role_label"], "Secretariat")
+        self.assertTrue(upd_resp.json()["is_admin"])
+
+        clear_role_resp = self.client.put(
+            f"/api/officers/{mark_id}",
+            headers=self.admin_headers,
+            json={"role_label": None, "is_admin": False},
+        )
+        self.assertEqual(clear_role_resp.status_code, 200, clear_role_resp.text)
+        self.assertIsNone(clear_role_resp.json()["role_label"])
+        self.assertFalse(clear_role_resp.json()["is_admin"])
+
+        # 6. Password reset: weak fails 422, valid 200, old password fails 401, new password succeeds 200
+        weak_reset = self.client.post(
+            f"/api/officers/{mark_id}/reset-password",
+            headers=self.admin_headers,
+            json={"password": "short"},
+        )
+        self.assertEqual(weak_reset.status_code, 422, weak_reset.text)
+
+        reset_resp = self.client.post(
+            f"/api/officers/{mark_id}/reset-password",
+            headers=self.admin_headers,
+            json={"password": "mark-new-password-2"},
+        )
+        self.assertEqual(reset_resp.status_code, 200, reset_resp.text)
+
+        old_login = self.client.post(
+            "/api/auth/login",
+            json={"email": "mark.updated", "password": "mark-initial-pw-1"},
+        )
+        self.assertEqual(old_login.status_code, 401, old_login.text)
+
+        new_login = self.client.post(
+            "/api/auth/login",
+            json={"email": "mark.updated", "password": "mark-new-password-2"},
+        )
+        self.assertEqual(new_login.status_code, 200, new_login.text)
+        mark_headers = {"Authorization": f"Bearer {new_login.json()['access_token']}"}
+
+        # Have Mark create an expense voucher while active (so we can verify ON DELETE SET NULL later)
+        wc1 = self._create_delegate(first_name="Prep", last_name="WC", role="working committee")
+        wc2 = self._create_delegate(first_name="App", last_name="WC", role="working committee")
+        v_resp = self.client.post(
+            "/api/expenses/vouchers",
+            headers=mark_headers,
+            json={
+                "expense_type": "SUPPLIES",
+                "receipt_numbers": ["OR-MARK-1"],
+                "prepared_by_delegate_id": wc1["id"],
+                "approved_by_delegate_id": wc2["id"],
+                "received_by": "Supply Vendor",
+                "amount": 300.0,
+                "change_returned": 0.0,
+            },
+        )
+        self.assertEqual(v_resp.status_code, 201, v_resp.text)
+        voucher_id = v_resp.json()["id"]
+        with self.SessionLocal() as db:
+            voucher = db.get(ExpenseVoucher, voucher_id)
+            self.assertIsNotNone(voucher)
+            self.assertEqual(voucher.created_by_user_id, mark_id)
+
+        # 7. Deactivate Mark -> existing token immediately returns 401, login returns 403 without clearing IP throttle
+        deact_resp = self.client.put(
+            f"/api/officers/{mark_id}",
+            headers=self.admin_headers,
+            json={"is_active": False},
+        )
+        self.assertEqual(deact_resp.status_code, 200, deact_resp.text)
+        self.assertFalse(deact_resp.json()["is_active"])
+
+        # Status filter check
+        inactive_list = self.client.get("/api/officers?status=inactive", headers=self.admin_headers)
+        self.assertEqual(inactive_list.status_code, 200, inactive_list.text)
+        self.assertEqual([o["id"] for o in inactive_list.json()], [mark_id])
+
+        # Existing token rejected immediately
+        self.assertEqual(self.client.get("/api/auth/me", headers=mark_headers).status_code, 401)
+        self.assertEqual(self.client.get("/api/delegates", headers=mark_headers).status_code, 401)
+
+        # Deactivated login returns 403 AND preserves existing IP throttle failure bucket
+        reset_login_throttle()
+        for _ in range(4):
+            fail = self.client.post("/api/auth/login", json={"email": "nobody", "password": "bad"})
+            self.assertEqual(fail.status_code, 401)
+
+        deact_login = self.client.post(
+            "/api/auth/login",
+            json={"email": "mark.updated", "password": "mark-new-password-2"},
+        )
+        self.assertEqual(deact_login.status_code, 403, deact_login.text)
+
+        fifth_fail = self.client.post("/api/auth/login", json={"email": "nobody", "password": "bad"})
+        self.assertEqual(fifth_fail.status_code, 401)
+        throttled = self.client.post("/api/auth/login", json={"email": "nobody", "password": "bad"})
+        self.assertEqual(throttled.status_code, 429)
+        reset_login_throttle()
+
+        # 8. Delete Mark (204) even after creating an expense voucher -> created_by_user_id becomes NULL
+        del_resp = self.client.delete(f"/api/officers/{mark_id}", headers=self.admin_headers)
+        self.assertEqual(del_resp.status_code, 204, del_resp.text)
+
+        # Missing officer ID returns 404 across update, reset-password, and delete
+        self.assertEqual(
+            self.client.put(
+                "/api/officers/999999", headers=self.admin_headers, json={"name": "Missing"}
+            ).status_code,
+            404,
+        )
+        self.assertEqual(
+            self.client.post(
+                "/api/officers/999999/reset-password",
+                headers=self.admin_headers,
+                json={"password": "valid-password-1"},
+            ).status_code,
+            404,
+        )
+        self.assertEqual(
+            self.client.delete("/api/officers/999999", headers=self.admin_headers).status_code,
+            404,
+        )
+
+        with self.SessionLocal() as db:
+            self.assertIsNone(db.get(User, mark_id))
+            voucher_after = db.get(ExpenseVoucher, voucher_id)
+            self.assertIsNotNone(voucher_after)
+            self.assertIsNone(voucher_after.created_by_user_id)
+
+        vouchers_list = self.client.get("/api/expenses/vouchers", headers=self.officer_headers)
+        self.assertEqual(vouchers_list.status_code, 200, vouchers_list.text)
+        self.assertTrue(any(v["id"] == voucher_id for v in vouchers_list.json()))
+
+    def test_officer_self_and_last_admin_safety_guards(self) -> None:
+        # 1. torbuloloy is currently the only active admin -> cannot self-demote, self-deactivate, self-delete
+        self_demote = self.client.put(
+            f"/api/officers/{self.admin_user_id}",
+            headers=self.admin_headers,
+            json={"is_admin": False},
+        )
+        self.assertEqual(self_demote.status_code, 400, self_demote.text)
+
+        self_deactivate = self.client.put(
+            f"/api/officers/{self.admin_user_id}",
+            headers=self.admin_headers,
+            json={"is_active": False},
+        )
+        self.assertEqual(self_deactivate.status_code, 400, self_deactivate.text)
+
+        self_delete = self.client.delete(
+            f"/api/officers/{self.admin_user_id}",
+            headers=self.admin_headers,
+        )
+        self.assertEqual(self_delete.status_code, 400, self_delete.text)
+
+        # 2. Create a second active admin so torbuloloy can be demoted by admin2,
+        # leaving admin2 as the sole active admin
+        admin2_create = self.client.post(
+            "/api/officers",
+            headers=self.admin_headers,
+            json={
+                "name": "Co-Admin Bob",
+                "email": "bob.admin",
+                "password": "bob-admin-password-1",
+                "is_admin": True,
+                "is_active": True,
+            },
+        )
+        self.assertEqual(admin2_create.status_code, 201, admin2_create.text)
+        admin2_id = admin2_create.json()["id"]
+
+        admin2_login = self.client.post(
+            "/api/auth/login",
+            json={"email": "bob.admin", "password": "bob-admin-password-1"},
+        )
+        self.assertEqual(admin2_login.status_code, 200, admin2_login.text)
+        admin2_headers = {"Authorization": f"Bearer {admin2_login.json()['access_token']}"}
+
+        # With two active admins, admin2 can demote torbuloloy
+        demote_tor = self.client.put(
+            f"/api/officers/{self.admin_user_id}",
+            headers=admin2_headers,
+            json={"is_admin": False},
+        )
+        self.assertEqual(demote_tor.status_code, 200, demote_tor.text)
+
+        # Now admin2 is the last active admin -> cannot demote, deactivate, or delete self
+        for method, path, payload in (
+            ("PUT", f"/api/officers/{admin2_id}", {"is_admin": False}),
+            ("PUT", f"/api/officers/{admin2_id}", {"is_active": False}),
+            ("DELETE", f"/api/officers/{admin2_id}", None),
+        ):
+            resp = self.client.request(method, path, json=payload, headers=admin2_headers)
+            self.assertEqual(resp.status_code, 400, f"{method} {path} {payload} -> {resp.text}")
+
+    def test_concurrent_last_two_admins_cannot_all_be_demoted_or_deleted(self) -> None:
+        # Create a second active admin so exactly 2 active admins exist (torbuloloy + bob.admin)
+        admin2_create = self.client.post(
+            "/api/officers",
+            headers=self.admin_headers,
+            json={
+                "name": "Co-Admin Bob",
+                "email": "bob.admin",
+                "password": "bob-admin-password-1",
+                "is_admin": True,
+                "is_active": True,
+            },
+        )
+        self.assertEqual(admin2_create.status_code, 201, admin2_create.text)
+        admin2_id = admin2_create.json()["id"]
+
+        admin2_login = self.client.post(
+            "/api/auth/login",
+            json={"email": "bob.admin", "password": "bob-admin-password-1"},
+        )
+        self.assertEqual(admin2_login.status_code, 200, admin2_login.text)
+        admin2_headers = {"Authorization": f"Bearer {admin2_login.json()['access_token']}"}
+
+        # 1. Concurrent mutual demotion of the last two active admins must leave >= 1 active admin
+        for _ in range(5):
+            with self.SessionLocal() as db:
+                for uid in (self.admin_user_id, admin2_id):
+                    u = db.get(User, uid)
+                    assert u is not None
+                    u.is_admin = True
+                    u.is_active = True
+                db.commit()
+
+            barrier = threading.Barrier(2)
+
+            def _demote(target_id: int, headers: dict[str, str]) -> int:
+                client = TestClient(app)
+                barrier.wait()
+                return client.put(
+                    f"/api/officers/{target_id}",
+                    headers=headers,
+                    json={"is_admin": False},
+                ).status_code
+
+            with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+                fut1 = pool.submit(_demote, admin2_id, self.admin_headers)
+                fut2 = pool.submit(_demote, self.admin_user_id, admin2_headers)
+                s1, s2 = fut1.result(), fut2.result()
+
+            self.assertNotIn(500, (s1, s2))
+            with self.SessionLocal() as db:
+                active_admins = (
+                    db.query(User)
+                    .filter(User.is_admin.is_(True), User.is_active.is_(True))
+                    .count()
+                )
+            self.assertGreaterEqual(
+                active_admins,
+                1,
+                f"Concurrent mutual demotion left 0 active admins (statuses: {s1}, {s2})",
+            )
+
+        # 2. Ensure both are active admins again, then test concurrent mutual DELETE
+        with self.SessionLocal() as db:
+            for uid in (self.admin_user_id, admin2_id):
+                u = db.get(User, uid)
+                assert u is not None
+                u.is_admin = True
+                u.is_active = True
+            db.commit()
+
+        del_barrier = threading.Barrier(2)
+
+        def _delete(target_id: int, headers: dict[str, str]) -> int:
+            client = TestClient(app)
+            del_barrier.wait()
+            return client.delete(f"/api/officers/{target_id}", headers=headers).status_code
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+            fut1 = pool.submit(_delete, admin2_id, self.admin_headers)
+            fut2 = pool.submit(_delete, self.admin_user_id, admin2_headers)
+            d1, d2 = fut1.result(), fut2.result()
+
+        self.assertNotIn(500, (d1, d2))
+        with self.SessionLocal() as db:
+            active_admins = (
+                db.query(User)
+                .filter(User.is_admin.is_(True), User.is_active.is_(True))
+                .count()
+            )
+        self.assertGreaterEqual(
+            active_admins,
+            1,
+            f"Concurrent mutual delete left 0 active admins (statuses: {d1}, {d2})",
+        )
+
+    def test_non_admin_officer_retains_full_operational_access(self) -> None:
+        for path in (
+            "/api/expenses/cash-flow",
+            "/api/expenses/vouchers",
+            "/api/delegates",
+            "/api/churches",
+        ):
+            resp = self.client.get(path, headers=self.officer_headers)
+            self.assertEqual(resp.status_code, 200, f"GET {path} failed: {resp.text}")
 
 
 if __name__ == "__main__":

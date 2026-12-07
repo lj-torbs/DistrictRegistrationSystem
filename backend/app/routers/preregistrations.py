@@ -65,6 +65,24 @@ def _load_prereg_or_404(db: Session, prereg_id: int) -> PreRegistration:
     return prereg
 
 
+_MAGIC_BYTES: dict[str, tuple[bytes, ...]] = {
+    ".jpg": (b"\xff\xd8\xff",),
+    ".jpeg": (b"\xff\xd8\xff",),
+    ".png": (b"\x89PNG\r\n\x1a\n",),
+    ".gif": (b"GIF87a", b"GIF89a"),
+    ".webp": (b"RIFF",),
+    ".pdf": (b"%PDF-",),
+}
+
+
+def _content_matches_extension(content: bytes, ext: str) -> bool:
+    """Reject files whose real content does not match the declared extension."""
+    signatures = _MAGIC_BYTES.get(ext)
+    if signatures is None or not content.startswith(signatures):
+        return False
+    return ext != ".webp" or content[8:12] == b"WEBP"
+
+
 async def _save_proof_upload(upload: UploadFile | None) -> str | None:
     """Validate and store proof-of-payment in Supabase Storage (when configured) or local UPLOAD_DIR."""
     if upload is None or not upload.filename:
@@ -78,14 +96,25 @@ async def _save_proof_upload(upload: UploadFile | None) -> str | None:
             detail=f"Unsupported proof of payment file type '{ext}'. Allowed: {allowed_str}",
         )
 
-    content = await upload.read()
+    max_mb = MAX_UPLOAD_SIZE_BYTES // (1024 * 1024)
+    buf = bytearray()
+    while True:
+        chunk = await upload.read(1024 * 1024)
+        if not chunk:
+            break
+        buf.extend(chunk)
+        if len(buf) > MAX_UPLOAD_SIZE_BYTES:
+            raise HTTPException(
+                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                detail=f"Uploaded file exceeds maximum allowed size of {max_mb}MB.",
+            )
+    content = bytes(buf)
     if not content:
         return None
-    if len(content) > MAX_UPLOAD_SIZE_BYTES:
-        max_mb = MAX_UPLOAD_SIZE_BYTES // (1024 * 1024)
+    if not _content_matches_extension(content, ext):
         raise HTTPException(
-            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-            detail=f"Uploaded file exceeds maximum allowed size of {max_mb}MB.",
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Uploaded file content does not match its file type.",
         )
 
     safe_name = f"proof_{uuid.uuid4().hex}{ext}"
@@ -113,7 +142,7 @@ async def _save_proof_upload(upload: UploadFile | None) -> str | None:
         except Exception as exc:
             raise HTTPException(
                 status_code=status.HTTP_502_BAD_GATEWAY,
-                detail=f"Unable to reach Supabase Storage: {exc}",
+                detail="Unable to reach payment proof storage. Please try again.",
             ) from exc
 
         return f"{SUPABASE_URL}/storage/v1/object/public/{SUPABASE_STORAGE_BUCKET}/{safe_name}"
@@ -136,18 +165,18 @@ async def _save_proof_upload(upload: UploadFile | None) -> str | None:
     status_code=status.HTTP_201_CREATED,
 )
 async def public_create_pre_registration(
-    first_name: str = Form(...),
-    last_name: str = Form(...),
-    middle_name: str | None = Form(default=None),
-    suffix: str | None = Form(default=""),
-    nickname: str | None = Form(default=None),
+    first_name: str = Form(..., max_length=100),
+    last_name: str = Form(..., max_length=100),
+    middle_name: str | None = Form(default=None, max_length=100),
+    suffix: str | None = Form(default="", max_length=20),
+    nickname: str | None = Form(default=None, max_length=60),
     age: int = Form(...),
-    role: str | None = Form(default="delegate"),
-    is_pk: str | None = Form(default="false"),
-    concerns: str | None = Form(default="NA"),
-    contact_number: str | None = Form(default=None),
-    amount_paid: str | None = Form(default=None),
-    reference_number: str | None = Form(default=None),
+    role: str | None = Form(default="delegate", max_length=40),
+    is_pk: str | None = Form(default="false", max_length=10),
+    concerns: str | None = Form(default="NA", max_length=500),
+    contact_number: str | None = Form(default=None, max_length=30),
+    amount_paid: str | None = Form(default=None, max_length=20),
+    reference_number: str | None = Form(default=None, max_length=100),
     zone_id: int = Form(...),
     circuit_id: int = Form(...),
     church_id: int = Form(...),

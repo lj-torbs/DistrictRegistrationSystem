@@ -25,4 +25,8 @@ services:
       - key: SUPABASE_STORAGE_BUCKET
         value: payment-proofs
       - key: CORS_ORIGINS
-        value: "*"
+        value: "https://sidlak-2026.vercel.app"
+      - key: ADMIN_USERNAME
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false

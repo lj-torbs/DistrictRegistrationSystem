@@ -66,6 +66,7 @@ def run_schema_migrations(target_engine: Engine) -> None:
 
     float_type = "DOUBLE PRECISION" if is_postgres else "FLOAT"
     bool_false_col = "BOOLEAN NOT NULL DEFAULT FALSE" if is_postgres else "BOOLEAN NOT NULL DEFAULT 0"
+    bool_true_col = "BOOLEAN NOT NULL DEFAULT TRUE" if is_postgres else "BOOLEAN NOT NULL DEFAULT 1"
     ts_type = "TIMESTAMP WITH TIME ZONE" if is_postgres else "DATETIME"
     ts_now_default = (
         "TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()"
@@ -74,6 +75,12 @@ def run_schema_migrations(target_engine: Engine) -> None:
     )
 
     migrations: dict[str, list[tuple[str, str]]] = {
+        "users": [
+            ("is_admin", bool_false_col),
+            ("is_active", bool_true_col),
+            ("role_label", "VARCHAR(80)"),
+            ("updated_at", ts_now_default),
+        ],
         "delegates": [
             ("registration_type", "VARCHAR(30) NOT NULL DEFAULT 'onsite'"),
             ("amount_paid", float_type),

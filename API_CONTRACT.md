@@ -50,9 +50,34 @@
 | Method | Path | Auth | Request | Response |
 | --- | --- | --- | --- | --- |
 | `GET` | `/api/health` | Public | — | `{"status": "ok", "database": "connected"}` |
-| `POST` | `/api/auth/login` | Public | `{"email": str, "password": str}` | `{"access_token": str, "token_type": "bearer", "user": {"id": int, "name": str, "email": str}}` |
-| `POST` | `/api/auth/register` | Public | `{"name": str, "email": str, "password": str}` | `201` same shape as login |
-| `GET` | `/api/auth/me` | Bearer | — | `{"id": int, "name": str, "email": str}` |
+| `POST` | `/api/auth/login` | Public | `{"email": str, "password": str}` | `200 {"access_token": str, "token_type": "bearer", "user": UserOut}` (`UserOut`: `id`, `name`, `email`, `is_admin`, `is_active`, `role_label`, `created_at`). Returns `403` if account is deactivated (`is_active=false`) and `429` after 5 failed attempts in 15 min. |
+| `POST` | `/api/auth/register` | Disabled | — | **Always `403 Forbidden`** (`{"detail": "Public registration is disabled. Officer accounts are managed by administrators."}`) for anonymous, non-admin, and admin callers alike. |
+| `GET` | `/api/auth/me` | Bearer | — | `UserOut` (`id`, `name`, `email`, `is_admin`, `is_active`, `role_label`, `created_at`) |
+
+### Officer Management (Admin Only — `Depends(require_admin)`)
+All `/api/officers*` endpoints require an active administrator (`401` if unauthenticated or `is_active=false`; `403` if authenticated non-admin officer).
+
+`OfficerOut`:
+```json
+{
+  "id": 2,
+  "name": "Treasurer Jane",
+  "email": "treasurer.jane@nemd.org",
+  "is_admin": false,
+  "is_active": true,
+  "role_label": "Treasurer",
+  "created_at": "2026-12-08T01:00:00Z",
+  "updated_at": "2026-12-08T01:00:00Z"
+}
+```
+
+| Method | Path | Query / Body | Response |
+| --- | --- | --- | --- |
+| `GET` | `/api/officers` | `?search=&status=active\|inactive` | `OfficerOut[]` (ordered by `is_admin DESC, lower(name) ASC, id ASC`) |
+| `POST` | `/api/officers` | `{"name": str, "email" \| "username": str (>=2 chars, no spaces), "password": str (10–128 chars), "role_label"?: str \| null, "is_admin"?: bool (default false), "is_active"?: bool (default true)}` | `201 OfficerOut` (`409` duplicate username, `422` validation error) |
+| `PUT` | `/api/officers/{id}` | Partial/full `{"name"?, "email" \| "username"?, "role_label"?, "is_admin"?, "is_active"?}` (explicit `null` rejected with `422` for `name`, `email`, `is_admin`, `is_active`; `role_label` accepts `null` or `""` to clear) | `200 OfficerOut` (`400` self-demotion/self-deactivation or demoting/deactivating last active admin, `404` missing, `409` duplicate username) |
+| `POST` | `/api/officers/{id}/reset-password` | `{"password": str (10–128 chars)}` | `200 OfficerOut` (`404` missing, `422` validation error) |
+| `DELETE` | `/api/officers/{id}` | — | `204` (`400` self-deletion or deleting last active admin, `404` missing; sets `expense_vouchers.created_by_user_id` to `NULL`) |
 
 ### Event Settings
 | Method | Path | Auth | Request | Response |

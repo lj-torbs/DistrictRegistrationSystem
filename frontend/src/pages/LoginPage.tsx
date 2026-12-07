@@ -161,13 +161,7 @@ export const LoginPage: React.FC = () => {
             </form>
 
             <p className="mt-5 text-center text-xs text-stone-500">
-              Need a staff account?{' '}
-              <Link
-                to="/register"
-                className="font-semibold text-amber-700 hover:text-amber-800"
-              >
-                Create account
-              </Link>
+              Staff accounts are provisioned by system administrators.
             </p>
           </div>
         </div>

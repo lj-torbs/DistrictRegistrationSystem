@@ -7,6 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.auth import hash_password
+from app.config import ADMIN_PASSWORD, ADMIN_USERNAME, IS_LOCAL_SQLITE
 from app.models import BudgetCategory, Church, Circuit, Delegate, EventSettings, User, Zone
 
 logger = logging.getLogger(__name__)
@@ -469,7 +470,10 @@ def seed_database(db: Session) -> None:
 
     # Ensure primary admin account(s) exist
     created_users = 0
-    for name, username, plain_password in DEFAULT_USERS:
+    bootstrap_users = list(DEFAULT_USERS) if IS_LOCAL_SQLITE else []
+    if ADMIN_USERNAME and ADMIN_PASSWORD:
+        bootstrap_users = [("NEMD Admin", ADMIN_USERNAME, ADMIN_PASSWORD)]
+    for name, username, plain_password in bootstrap_users:
         existing = db.scalar(select(User).where(func.lower(User.email) == username.lower()))
         if existing is None:
             db.add(
@@ -477,12 +481,42 @@ def seed_database(db: Session) -> None:
                     name=name,
                     email=username.lower(),
                     password_hash=hash_password(plain_password),
+                    is_admin=True,
+                    is_active=True,
+                    role_label="System Admin",
                 )
             )
             created_users += 1
     if created_users:
         db.commit()
         logger.info("Seeded %d default admin user(s).", created_users)
+
+    # Guarded promotion of existing bootstrap/legacy admin rows when zero active admins exist
+    has_active_admin = (
+        db.scalar(
+            select(User.id)
+            .where(User.is_admin.is_(True), User.is_active.is_(True))
+            .limit(1)
+        )
+        is not None
+    )
+    if not has_active_admin:
+        admin_usernames: set[str] = {"torbuloloy"}
+        if ADMIN_USERNAME:
+            admin_usernames.add(ADMIN_USERNAME.lower())
+        legacy_admins = db.scalars(
+            select(User).where(func.lower(User.email).in_(admin_usernames))
+        ).all()
+        promoted = 0
+        for admin_user in legacy_admins:
+            admin_user.is_admin = True
+            admin_user.is_active = True
+            if admin_user.role_label is None:
+                admin_user.role_label = "System Admin"
+            promoted += 1
+        if promoted:
+            db.commit()
+            logger.info("Promoted %d existing user(s) to active administrator.", promoted)
 
     zones_count = db.scalar(select(func.count(Zone.id))) or 0
     seeded_hierarchy_now = False

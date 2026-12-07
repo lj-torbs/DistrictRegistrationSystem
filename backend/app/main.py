@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.config import CORS_ORIGINS, UPLOAD_DIR
 from app.database import Base, SessionLocal, engine, run_schema_migrations
-from app.routers import analytics, auth, delegates, expenses, organization, preregistrations, settings
+from app.routers import analytics, auth, delegates, expenses, officers, organization, preregistrations, settings
 from app.seed import seed_database
 
 logging.basicConfig(
@@ -38,6 +38,17 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+@app.middleware("http")
+async def add_security_headers(request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
+    if request.url.path.startswith("/api/"):
+        response.headers.setdefault("Cache-Control", "no-store")
+    return response
+
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=CORS_ORIGINS,
@@ -52,6 +63,7 @@ app.mount("/uploads", StaticFiles(directory=str(UPLOAD_DIR)), name="uploads")
 
 # Register routers
 app.include_router(auth.router)
+app.include_router(officers.router)
 app.include_router(organization.router)
 app.include_router(delegates.router)
 app.include_router(preregistrations.router)
