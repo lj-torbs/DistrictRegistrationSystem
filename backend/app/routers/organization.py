@@ -22,6 +22,7 @@ from app.schemas import (
     ZoneCreate,
     ZoneOut,
     ZoneUpdate,
+    normalize_optional_str,
 )
 from app.seed import get_or_create_event_settings
 
@@ -74,6 +75,7 @@ def _church_to_out(db: Session, church: Church) -> ChurchOut:
         contribution_amount=church.contribution_amount,
         contribution_paid_at=church.contribution_paid_at,
         contribution_notes=church.contribution_notes,
+        contribution_receipt_number=church.contribution_receipt_number,
     )
 
 
@@ -406,6 +408,7 @@ def list_churches(
             contribution_amount=ch.contribution_amount,
             contribution_paid_at=ch.contribution_paid_at,
             contribution_notes=ch.contribution_notes,
+            contribution_receipt_number=ch.contribution_receipt_number,
         )
         for ch in churches
     ]
@@ -488,7 +491,7 @@ def update_church_contribution(
     db: Session = Depends(get_db),
     _user: User = Depends(get_current_user),
 ) -> ChurchOut:
-    """Toggle or update a church's contribution payment status, amount, and notes."""
+    """Toggle or update a church's contribution payment status, receipt number, amount, and notes."""
     church = db.get(Church, church_id)
     if church is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Church not found.")
@@ -496,16 +499,33 @@ def update_church_contribution(
     event_settings = get_or_create_event_settings(db)
     data = payload.model_dump(exclude_unset=True)
 
-    church.contribution_paid = payload.contribution_paid
     if payload.contribution_paid:
-        if church.contribution_paid_at is None:
-            church.contribution_paid_at = utcnow()
+        if "receipt_number" in payload.model_fields_set:
+            resolved_receipt = normalize_optional_str(payload.receipt_number)
+        else:
+            resolved_receipt = (
+                normalize_optional_str(church.contribution_receipt_number)
+                if church.contribution_paid
+                else None
+            )
+
+        if not resolved_receipt:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Receipt number is required when marking a church contribution as Paid.",
+            )
+
+        church.contribution_paid = True
+        church.contribution_paid_at = church.contribution_paid_at or utcnow()
+        church.contribution_receipt_number = resolved_receipt
         if "contribution_amount" in data:
             church.contribution_amount = payload.contribution_amount
         elif church.contribution_amount is None and event_settings.church_contribution_fee > 0:
             church.contribution_amount = float(event_settings.church_contribution_fee)
     else:
+        church.contribution_paid = False
         church.contribution_paid_at = None
+        church.contribution_receipt_number = None
         if "contribution_amount" in data:
             church.contribution_amount = payload.contribution_amount
         else:

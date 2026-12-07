@@ -80,6 +80,7 @@ def build_delegates_workbook(
         "Amount Paid (PHP)",
         "Reference Number",
         "Registered At",
+        "Fee Note",
     ]
 
     ws.append(headers)
@@ -149,6 +150,7 @@ def build_delegates_workbook(
                 "amount_paid": eff_amount,
                 "reference_number": "",
                 "created_at": d.created_at.strftime("%Y-%m-%d %H:%M") if d.created_at else "",
+                "fee_note": d.fee_note or "",
                 "counts_toward_total": True,
             }
         )
@@ -192,6 +194,7 @@ def build_delegates_workbook(
                 "amount_paid": eff_amount if is_pending else p.amount_paid,
                 "reference_number": p.reference_number or "",
                 "created_at": p.created_at.strftime("%Y-%m-%d %H:%M") if p.created_at else "",
+                "fee_note": "",
                 "counts_toward_total": is_pending,
             }
         )
@@ -221,6 +224,7 @@ def build_delegates_workbook(
             rec["amount_paid"],
             rec["reference_number"],
             rec["created_at"],
+            rec["fee_note"],
         ]
         ws.append(row_values)
         ws.row_dimensions[idx].height = 20
@@ -453,6 +457,7 @@ def build_delegates_workbook(
             "Amount Paid (PHP)",
             "Date Paid",
             "Notes",
+            "Receipt Number",
         ]
         ws_ch.append(ch_headers)
         ws_ch.row_dimensions[1].height = 28
@@ -483,6 +488,7 @@ def build_delegates_workbook(
                     float(ch.contribution_amount) if (paid and ch.contribution_amount is not None) else None,
                     paid_date,
                     ch.contribution_notes or "",
+                    (ch.contribution_receipt_number or "") if paid else "",
                 ]
             )
             ws_ch.row_dimensions[row_idx].height = 20
@@ -517,6 +523,7 @@ def build_delegates_workbook(
                 church_contributions_total,
                 "",
                 "",
+                "",
             ]
         )
         ws_ch.row_dimensions[tot_row].height = 24
@@ -534,8 +541,8 @@ def build_delegates_workbook(
                 c.alignment = left_align
 
         ws_ch.freeze_panes = "A2"
-        ws_ch.auto_filter.ref = f"A1:H{len(churches_list) + 1}"
-        ch_widths = [6, 14, 30, 44, 12, 20, 18, 32]
+        ws_ch.auto_filter.ref = f"A1:{get_column_letter(len(ch_headers))}{len(churches_list) + 1}"
+        ch_widths = [6, 14, 30, 44, 12, 20, 18, 32, 20]
         for col_idx, width in enumerate(ch_widths, start=1):
             ws_ch.column_dimensions[get_column_letter(col_idx)].width = width
 

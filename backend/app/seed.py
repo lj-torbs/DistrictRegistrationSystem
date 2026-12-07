@@ -7,7 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.auth import hash_password
-from app.models import Church, Circuit, Delegate, EventSettings, User, Zone
+from app.models import BudgetCategory, Church, Circuit, Delegate, EventSettings, User, Zone
 
 logger = logging.getLogger(__name__)
 
@@ -233,6 +233,18 @@ DEFAULT_USERS: list[tuple[str, str, str]] = [
     ("NEMD Admin", "torbuloloy", "ljgwapo"),
 ]
 
+DEFAULT_BUDGET_CATEGORIES: list[tuple[str, float, int]] = [
+    ("HONORARIUM", 39000.0, 1),
+    ("SUPPLIES", 6000.0, 2),
+    ("FOOD", 252000.0, 3),
+    ("MEDICINE/HEALTH", 0.0, 4),
+    ("FUEL", 0.0, 5),
+    ("MISC", 50000.0, 6),
+    ("RENTAL", 40000.0, 7),
+    ("PRIZES", 19500.0, 8),
+    ("OBLIGATIONS", 25000.0, 9),
+]
+
 LEGACY_DEMO_EMAILS: tuple[str, ...] = (
     "admin@nemd.org",
     "test@example.com",
@@ -409,9 +421,41 @@ def get_or_create_event_settings(db: Session) -> EventSettings:
     return settings
 
 
+def seed_budget_categories(db: Session) -> None:
+    """Idempotently seed the 9 default budget categories without overwriting edited allocations."""
+    existing_names = {
+        name.strip().upper()
+        for name in db.scalars(select(func.upper(BudgetCategory.name))).all()
+        if name
+    }
+    created = 0
+    for name, default_amount, sort_order in DEFAULT_BUDGET_CATEGORIES:
+        if name.upper() not in existing_names:
+            db.add(
+                BudgetCategory(
+                    name=name,
+                    allocated_amount=default_amount,
+                    sort_order=sort_order,
+                )
+            )
+            existing_names.add(name.upper())
+            created += 1
+    if created:
+        db.commit()
+        logger.info("Seeded %d default budget category(ies).", created)
+
+
+def ensure_budget_categories_seeded(db: Session) -> None:
+    """Ensure budget categories are seeded even in isolated DB sessions without app lifespan."""
+    count = db.scalar(select(func.count(BudgetCategory.id))) or 0
+    if count < len(DEFAULT_BUDGET_CATEGORIES):
+        seed_budget_categories(db)
+
+
 def seed_database(db: Session) -> None:
     """Idempotently sync admin user, remove legacy demo users, and seed NEMD hierarchy."""
     get_or_create_event_settings(db)
+    seed_budget_categories(db)
 
     # Remove legacy demo accounts if they exist from initial seeding
     legacy_users = db.scalars(

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertCircle,
@@ -51,8 +51,11 @@ export const ChurchesPage: React.FC = () => {
   const [contribTarget, setContribTarget] = useState<Church | null>(null);
   const [contribPaid, setContribPaid] = useState(true);
   const [contribAmount, setContribAmount] = useState('');
+  const [contribReceiptNumber, setContribReceiptNumber] = useState('');
   const [contribNotes, setContribNotes] = useState('');
+  const [contribError, setContribError] = useState<string | null>(null);
   const [savingContrib, setSavingContrib] = useState(false);
+  const contribAmountInputRef = useRef<HTMLInputElement>(null);
 
   const [deleteTarget, setDeleteTarget] = useState<Church | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -118,23 +121,21 @@ export const ChurchesPage: React.FC = () => {
     : allCircuits;
 
   const handleQuickToggleContribution = async (ch: Church) => {
-    const nextPaid = !ch.contribution_paid;
+    // Unpaid churches must go through the contribution modal so a receipt number is recorded
+    if (!ch.contribution_paid) {
+      openContribModal(ch);
+      return;
+    }
+
     setTogglingIds((prev) => [...prev, ch.id]);
     try {
-      const defaultAmt =
-        nextPaid && ch.contribution_amount === null && settings && settings.church_contribution_fee > 0
-          ? settings.church_contribution_fee
-          : ch.contribution_amount;
-
       const updated = await api.churches.updateContribution(ch.id, {
-        contribution_paid: nextPaid,
-        contribution_amount: nextPaid ? defaultAmt : null,
+        contribution_paid: false,
+        contribution_amount: null,
+        receipt_number: null,
       });
       setChurches((prev) => prev.map((item) => (item.id === ch.id ? updated : item)));
-      toast.success(
-        nextPaid ? 'Marked as Paid' : 'Marked as Unpaid',
-        ch.church_name
-      );
+      toast.success('Marked as Unpaid', ch.church_name);
     } catch (err) {
       toast.error(
         'Failed to update status',
@@ -147,7 +148,7 @@ export const ChurchesPage: React.FC = () => {
 
   const openContribModal = (ch: Church) => {
     setContribTarget(ch);
-    setContribPaid(ch.contribution_paid || true);
+    setContribPaid(true);
     const initialAmt =
       ch.contribution_amount !== null
         ? String(ch.contribution_amount)
@@ -155,12 +156,21 @@ export const ChurchesPage: React.FC = () => {
           ? String(settings.church_contribution_fee)
           : '';
     setContribAmount(initialAmt);
+    setContribReceiptNumber(ch.contribution_receipt_number || '');
     setContribNotes(ch.contribution_notes || '');
+    setContribError(null);
   };
 
   const handleSaveContrib = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!contribTarget) return;
+    setContribError(null);
+
+    if (contribPaid && !contribReceiptNumber.trim()) {
+      setContribError('Receipt number is required when marking a church contribution as Paid.');
+      return;
+    }
+
     setSavingContrib(true);
     try {
       const parsedAmount =
@@ -168,6 +178,7 @@ export const ChurchesPage: React.FC = () => {
       const updated = await api.churches.updateContribution(contribTarget.id, {
         contribution_paid: contribPaid,
         contribution_amount: contribPaid ? parsedAmount : null,
+        receipt_number: contribPaid ? contribReceiptNumber.trim() : null,
         contribution_notes: contribNotes.trim() || null,
       });
       setChurches((prev) =>
@@ -176,10 +187,10 @@ export const ChurchesPage: React.FC = () => {
       toast.success('Contribution updated', contribTarget.church_name);
       setContribTarget(null);
     } catch (err) {
-      toast.error(
-        'Failed to save contribution',
-        err instanceof ApiError ? err.message : 'Please try again.'
-      );
+      const msg =
+        err instanceof ApiError ? err.message : 'Please try again.';
+      setContribError(msg);
+      toast.error('Failed to save contribution', msg);
     } finally {
       setSavingContrib(false);
     }
@@ -504,6 +515,13 @@ export const ChurchesPage: React.FC = () => {
                                 </span>
                               )}
                             </div>
+                            {ch.contribution_receipt_number && (
+                              <div className="mt-1">
+                                <span className="inline-flex items-center rounded-md border border-amber-200 bg-amber-50/80 px-2 py-0.5 text-[11px] font-semibold text-amber-900">
+                                  OR/Receipt: {ch.contribution_receipt_number}
+                                </span>
+                              </div>
+                            )}
                             {ch.contribution_notes && (
                               <p
                                 className="mt-0.5 max-w-xs truncate text-xs text-stone-500"
@@ -588,15 +606,79 @@ export const ChurchesPage: React.FC = () => {
         }
       >
         <form id="contrib-form" onSubmit={handleSaveContrib} className="space-y-4">
+          {contribError && (
+            <div className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-sm text-rose-700">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{contribError}</span>
+            </div>
+          )}
+
           <label className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-stone-200 bg-stone-50/70 px-3.5 py-2.5 text-sm font-medium text-stone-800">
             <input
               type="checkbox"
               checked={contribPaid}
-              onChange={(e) => setContribPaid(e.target.checked)}
+              onChange={(e) => {
+                setContribPaid(e.target.checked);
+                setContribError(null);
+              }}
               className="h-4 w-4 rounded border-stone-300 text-emerald-600 focus:ring-emerald-500"
             />
             Church contribution is PAID
           </label>
+
+          <div>
+            <label className="fi-label">Quick Presets (Program Design Sec. XII)</label>
+            <div className="grid grid-cols-1 gap-1.5">
+              <button
+                type="button"
+                disabled={!contribPaid}
+                onClick={() => {
+                  setContribPaid(true);
+                  setContribAmount('700');
+                }}
+                className={`flex items-center justify-between rounded-lg border px-3 py-2 text-left text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                  contribPaid && contribAmount === '700'
+                    ? 'border-amber-500 bg-amber-50 text-amber-950 ring-1 ring-amber-500/30'
+                    : 'border-stone-200 bg-white text-stone-700 hover:border-amber-300 hover:bg-amber-50/50'
+                }`}
+              >
+                <span>₱700.00 — Established Church (NEMD)</span>
+                <span className="tabular-nums text-amber-800">₱700</span>
+              </button>
+              <button
+                type="button"
+                disabled={!contribPaid}
+                onClick={() => {
+                  setContribPaid(true);
+                  setContribAmount('500');
+                }}
+                className={`flex items-center justify-between rounded-lg border px-3 py-2 text-left text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                  contribPaid && contribAmount === '500'
+                    ? 'border-amber-500 bg-amber-50 text-amber-950 ring-1 ring-amber-500/30'
+                    : 'border-stone-200 bg-white text-stone-700 hover:border-amber-300 hover:bg-amber-50/50'
+                }`}
+              >
+                <span>₱500.00 — Church Planter / Planting</span>
+                <span className="tabular-nums text-amber-800">₱500</span>
+              </button>
+              <button
+                type="button"
+                disabled={!contribPaid}
+                onClick={() => {
+                  setContribPaid(true);
+                  window.setTimeout(() => contribAmountInputRef.current?.focus(), 0);
+                }}
+                className={`flex items-center justify-between rounded-lg border px-3 py-2 text-left text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                  contribPaid && contribAmount !== '700' && contribAmount !== '500'
+                    ? 'border-amber-500 bg-amber-50 text-amber-950 ring-1 ring-amber-500/30'
+                    : 'border-stone-200 bg-white text-stone-700 hover:border-amber-300 hover:bg-amber-50/50'
+                }`}
+              >
+                <span>Custom Amount</span>
+                <span className="text-[11px] font-medium text-stone-500">Enter below</span>
+              </button>
+            </div>
+          </div>
 
           <div>
             <label className="fi-label">Contribution Amount (PHP)</label>
@@ -605,11 +687,12 @@ export const ChurchesPage: React.FC = () => {
                 ₱
               </span>
               <input
+                ref={contribAmountInputRef}
                 type="number"
                 step="0.01"
                 min={0}
                 disabled={!contribPaid}
-                placeholder="e.g. 1000.00"
+                placeholder="e.g. 700.00"
                 className="fi-input pl-7 tabular-nums disabled:bg-stone-100 disabled:text-stone-400"
                 value={contribAmount}
                 onChange={(e) => setContribAmount(e.target.value)}
@@ -618,10 +701,28 @@ export const ChurchesPage: React.FC = () => {
           </div>
 
           <div>
-            <label className="fi-label">Notes / Receipt Reference</label>
+            <label className="fi-label">
+              Receipt Number {contribPaid && <span className="text-rose-500">*</span>}
+            </label>
+            <input
+              type="text"
+              required={contribPaid}
+              disabled={!contribPaid}
+              placeholder="e.g. OR-2026-0042"
+              className="fi-input disabled:bg-stone-100 disabled:text-stone-400"
+              value={contribReceiptNumber}
+              onChange={(e) => {
+                setContribReceiptNumber(e.target.value);
+                if (contribError) setContribError(null);
+              }}
+            />
+          </div>
+
+          <div>
+            <label className="fi-label">Notes (Optional)</label>
             <textarea
               rows={2}
-              placeholder="Optional: OR #, received by, GCash ref..."
+              placeholder="Optional: received by, planter remarks..."
               className="fi-input"
               value={contribNotes}
               onChange={(e) => setContribNotes(e.target.value)}

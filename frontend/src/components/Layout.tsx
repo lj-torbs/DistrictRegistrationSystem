@@ -14,6 +14,7 @@ import {
   SlidersHorizontal,
   UserPlus,
   Users,
+  Wallet,
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -61,6 +62,16 @@ const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
+    label: 'Finance',
+    items: [
+      {
+        to: '/expenses',
+        label: 'Expenses & Cash Flow',
+        icon: <Wallet className="h-[18px] w-[18px]" />,
+      },
+    ],
+  },
+  {
     label: 'Organization',
     items: [
       {
@@ -96,6 +107,7 @@ const ROUTE_TITLES: Record<string, string> = {
   '/zones': 'Zones',
   '/circuits': 'Circuits',
   '/churches': 'Churches & Contribution Checklist',
+  '/expenses': 'Expenses & Cash Flow',
   '/settings': 'Event & Fee Settings',
 };
 

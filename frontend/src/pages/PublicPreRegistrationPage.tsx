@@ -111,6 +111,11 @@ export const PublicPreRegistrationPage: React.FC = () => {
       return;
     }
 
+    if (!referenceNumber.trim()) {
+      setError('Please enter your GCash Reference Number or Bank Transaction #.');
+      return;
+    }
+
     setSubmitting(true);
     try {
       const fd = new FormData();
@@ -495,10 +500,10 @@ export const PublicPreRegistrationPage: React.FC = () => {
                   </div>
                   <div>
                     <h2 className="text-base font-bold text-slate-900">
-                      3. Contact &amp; GCash Payment Details
+                      3. Contact &amp; GCash / Bank Payment Details
                     </h2>
                     <p className="text-xs text-slate-500">
-                      Optional contact info and GCash screenshot for faster verification
+                      Enter your GCash / bank transaction reference # and upload a payment screenshot for verification
                     </p>
                   </div>
                 </div>
@@ -530,10 +535,13 @@ export const PublicPreRegistrationPage: React.FC = () => {
                       />
                     </div>
                     <div>
-                      <label className="fi-label">GCash Reference Number</label>
+                      <label className="fi-label">
+                        GCash / Bank Transaction Reference # <span className="text-rose-500">*</span>
+                      </label>
                       <input
                         type="text"
-                        placeholder="e.g. 9012345678901"
+                        required
+                        placeholder="e.g. 9012345678901 or Bank Ref #"
                         className="fi-input"
                         value={referenceNumber}
                         onChange={(e) => setReferenceNumber(e.target.value)}

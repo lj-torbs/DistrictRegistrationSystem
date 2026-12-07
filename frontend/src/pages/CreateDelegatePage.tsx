@@ -13,6 +13,7 @@ import {
   History,
   LayoutGrid,
   Plus,
+  RotateCcw,
   Table2,
   Trash2,
   User,
@@ -20,7 +21,7 @@ import {
   Users,
 } from 'lucide-react';
 import { api, ApiError } from '../api/client';
-import type { DelegateRole, EventSettings } from '../types';
+import type { DelegateRole, EventSettings, RegistrationType } from '../types';
 import { DELEGATE_ROLES } from '../types';
 import {
   OrgCascadeSelect,
@@ -43,6 +44,10 @@ interface DelegateDraft {
   role: DelegateRole;
   is_pk: boolean;
   concerns: string;
+  registration_type: RegistrationType;
+  amount_paid: string;
+  fee_note: string;
+  feeDirty?: boolean;
   collapsed?: boolean;
 }
 
@@ -71,6 +76,10 @@ function createEmptyDraft(defaults?: Partial<Omit<DelegateDraft, 'key'>>): Deleg
     role: 'delegate',
     is_pk: false,
     concerns: '',
+    registration_type: 'onsite',
+    amount_paid: '750',
+    fee_note: '',
+    feeDirty: false,
     collapsed: false,
     ...defaults,
   };
@@ -148,6 +157,44 @@ export const CreateDelegatePage: React.FC = () => {
   }, []);
 
   const onsiteFee = eventSettings?.onsite_fee ?? 750;
+  const preRegFee = eventSettings?.pre_reg_fee ?? 720;
+
+  const getStandardFee = useCallback(
+    (regType: RegistrationType) =>
+      regType === 'pre_registration' ? preRegFee : onsiteFee,
+    [onsiteFee, preRegFee]
+  );
+
+  // Auto-populate unmodified drafts when eventSettings loads asynchronously
+  useEffect(() => {
+    if (!eventSettings) return;
+    setSingle((prev) =>
+      prev.feeDirty
+        ? prev
+        : {
+            ...prev,
+            amount_paid: String(
+              prev.registration_type === 'pre_registration'
+                ? eventSettings.pre_reg_fee
+                : eventSettings.onsite_fee
+            ),
+          }
+    );
+    setGroup((prev) =>
+      prev.map((d) =>
+        d.feeDirty
+          ? d
+          : {
+              ...d,
+              amount_paid: String(
+                d.registration_type === 'pre_registration'
+                  ? eventSettings.pre_reg_fee
+                  : eventSettings.onsite_fee
+              ),
+            }
+      )
+    );
+  }, [eventSettings]);
 
   const orgReady = Boolean(org.zoneId && org.circuitId && org.churchId);
 
@@ -188,12 +235,22 @@ export const CreateDelegatePage: React.FC = () => {
     );
   };
 
-  const addGroupItems = useCallback((count = 1) => {
-    setGroup((prev) => [
-      ...prev,
-      ...Array.from({ length: count }, () => createEmptyDraft()),
-    ]);
-  }, []);
+  const addGroupItems = useCallback(
+    (count = 1) => {
+      setGroup((prev) => [
+        ...prev,
+        ...Array.from({ length: count }, () =>
+          createEmptyDraft({
+            registration_type: 'onsite',
+            amount_paid: String(onsiteFee),
+            fee_note: '',
+            feeDirty: false,
+          })
+        ),
+      ]);
+    },
+    [onsiteFee]
+  );
 
   const duplicateGroupItem = (item: DelegateDraft) => {
     const clone = createEmptyDraft({
@@ -201,6 +258,10 @@ export const CreateDelegatePage: React.FC = () => {
       role: item.role,
       is_pk: item.is_pk,
       concerns: item.concerns,
+      registration_type: 'onsite',
+      amount_paid: String(onsiteFee),
+      fee_note: '',
+      feeDirty: false,
     });
     setGroup((prev) => {
       const idx = prev.findIndex((i) => i.key === item.key);
@@ -219,7 +280,16 @@ export const CreateDelegatePage: React.FC = () => {
   const clearEmptyGroupRows = () => {
     setGroup((prev) => {
       const nonEmpty = prev.filter((i) => !isDraftEmpty(i));
-      return nonEmpty.length > 0 ? nonEmpty : [createEmptyDraft()];
+      return nonEmpty.length > 0
+        ? nonEmpty
+        : [
+            createEmptyDraft({
+              registration_type: 'onsite',
+              amount_paid: String(onsiteFee),
+              fee_note: '',
+              feeDirty: false,
+            }),
+          ];
     });
   };
 
@@ -272,6 +342,25 @@ export const CreateDelegatePage: React.FC = () => {
   }, [group, duplicateKeys]);
 
   const singleValid = isDraftValid(single);
+  const singleStandardFee = getStandardFee(single.registration_type);
+  const singleEstimatedAmount = useMemo(() => {
+    const parsed =
+      single.amount_paid.trim() !== ''
+        ? Number(single.amount_paid)
+        : singleStandardFee;
+    return Number.isNaN(parsed) || parsed < 0 ? singleStandardFee : parsed;
+  }, [single.amount_paid, singleStandardFee]);
+
+  const groupEstimatedTotal = useMemo(() => {
+    const nonEmpty = group.filter((d) => !isDraftEmpty(d));
+    const targetRows = nonEmpty.length > 0 ? nonEmpty : group;
+    return targetRows.reduce((sum, d) => {
+      const standardFee = getStandardFee(d.registration_type);
+      const parsed =
+        d.amount_paid.trim() !== '' ? Number(d.amount_paid) : standardFee;
+      return sum + (Number.isNaN(parsed) || parsed < 0 ? standardFee : parsed);
+    }, 0);
+  }, [group, getStandardFee]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -281,6 +370,16 @@ export const CreateDelegatePage: React.FC = () => {
       setError('Please assign a Zone, Circuit, and Church in Step 1 first.');
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
+    }
+
+    if (mode === 'individual') {
+      if (
+        single.amount_paid.trim() !== '' &&
+        (Number.isNaN(Number(single.amount_paid)) || Number(single.amount_paid) < 0)
+      ) {
+        setError('Please enter a valid non-negative Amount Paid.');
+        return;
+      }
     }
 
     if (mode === 'group') {
@@ -302,6 +401,17 @@ export const CreateDelegatePage: React.FC = () => {
         );
         return;
       }
+      const badFeeIdx = nonEmpty.findIndex(
+        (d) =>
+          d.amount_paid.trim() !== '' &&
+          (Number.isNaN(Number(d.amount_paid)) || Number(d.amount_paid) < 0)
+      );
+      if (badFeeIdx !== -1) {
+        setError(
+          `Delegate #${badFeeIdx + 1} has an invalid Amount Paid. Enter 0 or a positive amount.`
+        );
+        return;
+      }
     }
 
     setSubmitting(true);
@@ -309,6 +419,12 @@ export const CreateDelegatePage: React.FC = () => {
       persistLastOrg();
 
       if (mode === 'individual') {
+        const standardFee = getStandardFee(single.registration_type);
+        const resolvedAmount =
+          single.amount_paid.trim() !== ''
+            ? Number(single.amount_paid)
+            : standardFee;
+
         const created = await api.delegates.create({
           zone_id: Number(org.zoneId),
           circuit_id: Number(org.circuitId),
@@ -322,6 +438,9 @@ export const CreateDelegatePage: React.FC = () => {
           role: single.role,
           is_pk: single.is_pk,
           concerns: single.concerns.trim() || 'NA',
+          registration_type: single.registration_type,
+          amount_paid: resolvedAmount,
+          fee_note: single.fee_note.trim() || null,
         });
 
         if (submitAction === 'another') {
@@ -330,7 +449,14 @@ export const CreateDelegatePage: React.FC = () => {
             'Saved! Ready for next delegate',
             `${created.first_name} ${created.last_name} registered under ${orgMeta.churchName || 'selected church'}.`
           );
-          setSingle(createEmptyDraft());
+          setSingle(
+            createEmptyDraft({
+              registration_type: 'onsite',
+              amount_paid: String(onsiteFee),
+              fee_note: '',
+              feeDirty: false,
+            })
+          );
           setTimeout(() => singleFirstNameRef.current?.focus(), 40);
         } else {
           toast.success(
@@ -345,17 +471,25 @@ export const CreateDelegatePage: React.FC = () => {
           zone_id: Number(org.zoneId),
           circuit_id: Number(org.circuitId),
           church_id: Number(org.churchId),
-          delegates: activeRows.map((d) => ({
-            first_name: d.first_name.trim(),
-            last_name: d.last_name.trim(),
-            middle_name: d.middle_name.trim() || null,
-            suffix: d.suffix.trim(),
-            nickname: d.nickname.trim() || null,
-            age: Number(d.age),
-            role: d.role,
-            is_pk: d.is_pk,
-            concerns: d.concerns.trim() || 'NA',
-          })),
+          delegates: activeRows.map((d) => {
+            const standardFee = getStandardFee(d.registration_type);
+            const resolvedAmount =
+              d.amount_paid.trim() !== '' ? Number(d.amount_paid) : standardFee;
+            return {
+              first_name: d.first_name.trim(),
+              last_name: d.last_name.trim(),
+              middle_name: d.middle_name.trim() || null,
+              suffix: d.suffix.trim(),
+              nickname: d.nickname.trim() || null,
+              age: Number(d.age),
+              role: d.role,
+              is_pk: d.is_pk,
+              concerns: d.concerns.trim() || 'NA',
+              registration_type: d.registration_type,
+              amount_paid: resolvedAmount,
+              fee_note: d.fee_note.trim() || null,
+            };
+          }),
         });
         const ids = res.created.map((d) => d.id).join(',');
         toast.success(
@@ -791,6 +925,111 @@ export const CreateDelegatePage: React.FC = () => {
                     }
                   />
                 </div>
+
+                {/* Row 5: Registration Fee & Override */}
+                <div className="rounded-xl border border-amber-200/70 bg-amber-50/35 p-4">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-xs font-bold uppercase tracking-wider text-amber-900">
+                        Registration Fee &amp; Remarks
+                      </h3>
+                      <p className="text-[11px] text-stone-500">
+                        Auto-filled from event settings; override if discounted or hangyo.
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {single.amount_paid.trim() !== '' &&
+                      Number(single.amount_paid) !== singleStandardFee ? (
+                        <span className="inline-flex items-center rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-900 ring-1 ring-amber-400/50">
+                          Custom Rate
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-600/20">
+                          Standard {formatCurrency(singleStandardFee)}
+                        </span>
+                      )}
+                      {(single.feeDirty ||
+                        (single.amount_paid.trim() !== '' &&
+                          Number(single.amount_paid) !== singleStandardFee)) && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSingle((p) => ({
+                              ...p,
+                              amount_paid: String(singleStandardFee),
+                              feeDirty: false,
+                            }))
+                          }
+                          className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-amber-800 transition hover:bg-amber-50"
+                        >
+                          <RotateCcw className="h-3 w-3" />
+                          Reset to {formatCurrency(singleStandardFee)}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                    <div>
+                      <label className="fi-label">Registration Type</label>
+                      <CustomSelect
+                        value={single.registration_type}
+                        onChange={(val) => {
+                          const nextType = val as RegistrationType;
+                          const nextStd = getStandardFee(nextType);
+                          setSingle((p) => ({
+                            ...p,
+                            registration_type: nextType,
+                            amount_paid: p.feeDirty ? p.amount_paid : String(nextStd),
+                          }));
+                        }}
+                        options={[
+                          { value: 'onsite', label: `On-Site (${formatCurrency(onsiteFee)})` },
+                          {
+                            value: 'pre_registration',
+                            label: `Pre-Registration (${formatCurrency(preRegFee)})`,
+                          },
+                        ]}
+                        ariaLabel="Registration Type"
+                      />
+                    </div>
+                    <div>
+                      <label className="fi-label">Amount Paid (PHP)</label>
+                      <div className="relative">
+                        <span className="pointer-events-none absolute left-3 top-2 text-sm font-semibold text-stone-400">
+                          ₱
+                        </span>
+                        <input
+                          type="number"
+                          step="0.01"
+                          min={0}
+                          placeholder={String(singleStandardFee)}
+                          className="fi-input pl-7 tabular-nums"
+                          value={single.amount_paid}
+                          onChange={(e) =>
+                            setSingle((p) => ({
+                              ...p,
+                              amount_paid: e.target.value,
+                              feeDirty: true,
+                            }))
+                          }
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="fi-label">Fee Note / Remarks</label>
+                      <input
+                        type="text"
+                        placeholder="e.g. Discounted / Hangyo"
+                        className="fi-input"
+                        value={single.fee_note}
+                        onChange={(e) =>
+                          setSingle((p) => ({ ...p, fee_note: e.target.value }))
+                        }
+                      />
+                    </div>
+                  </div>
+                </div>
               </div>
             </section>
 
@@ -1183,6 +1422,91 @@ export const CreateDelegatePage: React.FC = () => {
                               </button>
                             </div>
                           </div>
+
+                          {/* Row 3: Fee & Note */}
+                          <div className="grid grid-cols-1 gap-3.5 rounded-lg border border-amber-200/60 bg-amber-50/30 p-3 sm:grid-cols-12">
+                            <div className="sm:col-span-3">
+                              <label className="fi-label">Registration Type</label>
+                              <CustomSelect
+                                value={item.registration_type}
+                                onChange={(val) => {
+                                  const nextType = val as RegistrationType;
+                                  const nextStd = getStandardFee(nextType);
+                                  updateGroupItem(item.key, {
+                                    registration_type: nextType,
+                                    amount_paid: item.feeDirty
+                                      ? item.amount_paid
+                                      : String(nextStd),
+                                  });
+                                }}
+                                options={[
+                                  { value: 'onsite', label: 'On-Site' },
+                                  { value: 'pre_registration', label: 'Pre-Registration' },
+                                ]}
+                                ariaLabel="Registration Type"
+                              />
+                            </div>
+                            <div className="sm:col-span-4">
+                              <div className="mb-1.5 flex items-center justify-between gap-1">
+                                <label className="text-sm font-medium text-slate-700">
+                                  Amount Paid (PHP)
+                                </label>
+                                {item.amount_paid.trim() !== '' &&
+                                Number(item.amount_paid) !==
+                                  getStandardFee(item.registration_type) ? (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      updateGroupItem(item.key, {
+                                        amount_paid: String(
+                                          getStandardFee(item.registration_type)
+                                        ),
+                                        feeDirty: false,
+                                      })
+                                    }
+                                    className="text-[11px] font-semibold text-amber-700 hover:text-amber-900"
+                                  >
+                                    Reset ({formatCurrency(getStandardFee(item.registration_type))})
+                                  </button>
+                                ) : (
+                                  <span className="text-[11px] text-stone-400">
+                                    Std: {formatCurrency(getStandardFee(item.registration_type))}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="relative">
+                                <span className="pointer-events-none absolute left-3 top-2 text-sm font-semibold text-stone-400">
+                                  ₱
+                                </span>
+                                <input
+                                  type="number"
+                                  step="0.01"
+                                  min={0}
+                                  placeholder={String(getStandardFee(item.registration_type))}
+                                  className="fi-input pl-7 tabular-nums"
+                                  value={item.amount_paid}
+                                  onChange={(e) =>
+                                    updateGroupItem(item.key, {
+                                      amount_paid: e.target.value,
+                                      feeDirty: true,
+                                    })
+                                  }
+                                />
+                              </div>
+                            </div>
+                            <div className="sm:col-span-5">
+                              <label className="fi-label">Fee Note / Remarks</label>
+                              <input
+                                type="text"
+                                placeholder="Optional: e.g. Discounted / Hangyo"
+                                className="fi-input"
+                                value={item.fee_note}
+                                onChange={(e) =>
+                                  updateGroupItem(item.key, { fee_note: e.target.value })
+                                }
+                              />
+                            </div>
+                          </div>
                         </div>
                       )}
                     </div>
@@ -1193,7 +1517,7 @@ export const CreateDelegatePage: React.FC = () => {
               /* QUICK TABLE (SPREADSHEET) VIEW */
               <div className="fi-card overflow-hidden">
                 <div className="overflow-x-auto">
-                  <table className="min-w-[820px] w-full divide-y divide-slate-200 text-left text-xs">
+                  <table className="min-w-[1080px] w-full divide-y divide-slate-200 text-left text-xs">
                     <thead className="bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500">
                       <tr>
                         <th className="w-8 px-2 py-2.5 text-center">#</th>
@@ -1212,6 +1536,8 @@ export const CreateDelegatePage: React.FC = () => {
                         <th className="w-32 px-1.5 py-2.5">Role</th>
                         <th className="w-10 px-1 py-2.5 text-center">PK</th>
                         <th className="w-28 px-1.5 py-2.5">Concerns</th>
+                        <th className="w-24 px-1.5 py-2.5">Amount (₱)</th>
+                        <th className="w-32 px-1.5 py-2.5">Fee Note</th>
                         <th className="w-16 px-2 py-2.5 text-right">Actions</th>
                       </tr>
                     </thead>
@@ -1364,6 +1690,35 @@ export const CreateDelegatePage: React.FC = () => {
                                 }
                               />
                             </td>
+                            <td className="px-1.5 py-2">
+                              <input
+                                type="number"
+                                step="0.01"
+                                min={0}
+                                placeholder={String(getStandardFee(item.registration_type))}
+                                className="fi-input py-1.5 text-xs tabular-nums"
+                                value={item.amount_paid}
+                                onChange={(e) =>
+                                  updateGroupItem(item.key, {
+                                    amount_paid: e.target.value,
+                                    feeDirty: true,
+                                  })
+                                }
+                              />
+                            </td>
+                            <td className="px-1.5 py-2">
+                              <input
+                                type="text"
+                                placeholder="Hangyo / note"
+                                className="fi-input py-1.5 text-xs"
+                                value={item.fee_note}
+                                onChange={(e) =>
+                                  updateGroupItem(item.key, {
+                                    fee_note: e.target.value,
+                                  })
+                                }
+                              />
+                            </td>
                             <td className="px-2 py-2 text-right">
                               <div className="inline-flex items-center gap-1">
                                 <button
@@ -1429,18 +1784,20 @@ export const CreateDelegatePage: React.FC = () => {
                   <span className="ml-2 text-slate-500 tabular-nums">
                     · {batchStats.validCount} ready · Est.{' '}
                     <strong className="font-semibold text-stone-800">
-                      {formatCurrency(
-                        (batchStats.validCount > 0 ? batchStats.validCount : group.length) *
-                          onsiteFee
-                      )}
+                      {formatCurrency(groupEstimatedTotal)}
                     </strong>
                   </span>
                 ) : (
                   <span className="ml-2 text-slate-500 tabular-nums">
-                    · On-site fee:{' '}
+                    · Fee:{' '}
                     <strong className="font-semibold text-stone-800">
-                      {formatCurrency(onsiteFee)}
+                      {formatCurrency(singleEstimatedAmount)}
                     </strong>
+                    {singleEstimatedAmount !== singleStandardFee && (
+                      <span className="ml-1 text-[11px] font-semibold text-amber-700">
+                        (Custom)
+                      </span>
+                    )}
                   </span>
                 )}
               </span>

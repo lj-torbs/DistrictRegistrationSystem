@@ -100,11 +100,13 @@ export interface Church {
   contribution_amount: number | null;
   contribution_paid_at: string | null;
   contribution_notes: string | null;
+  contribution_receipt_number?: string | null;
 }
 
 export interface ChurchContributionUpdate {
   contribution_paid: boolean;
   contribution_amount?: number | null;
+  receipt_number?: string | null;
   contribution_notes?: string | null;
 }
 
@@ -122,6 +124,7 @@ export interface Delegate {
   concerns: string | null;
   registration_type: RegistrationType;
   amount_paid: number | null;
+  fee_note?: string | null;
   zone_id: number;
   zone_name: string;
   circuit_id: number;
@@ -143,6 +146,7 @@ export interface DelegateCreate {
   concerns?: string | null;
   registration_type?: RegistrationType;
   amount_paid?: number | null;
+  fee_note?: string | null;
   zone_id: number;
   circuit_id: number;
   church_id: number;
@@ -162,6 +166,7 @@ export interface DelegateBatchItem {
   concerns?: string | null;
   registration_type?: RegistrationType;
   amount_paid?: number | null;
+  fee_note?: string | null;
 }
 
 export interface DelegateBatchPayload {
@@ -289,4 +294,91 @@ export interface ZoneChartResponse {
 
 export interface AgeChartResponse {
   items: { age: number; count: number }[];
+}
+
+export interface BudgetCategory {
+  id: number;
+  name: string;
+  allocated_amount: number;
+  spent_amount: number;
+  remaining_amount: number;
+  sort_order: number;
+  updated_at: string;
+}
+
+export interface WorkingCommitteeMember {
+  id: number;
+  full_name: string;
+  nickname: string | null;
+  church_name: string;
+  zone_name: string;
+}
+
+export interface ExpenseVoucher {
+  id: number;
+  voucher_number: string;
+  voucher_date: string;
+  expense_type: string;
+  receipt_numbers: string[];
+  prepared_by_delegate_id: number | null;
+  prepared_by: string;
+  approved_by_delegate_id: number | null;
+  approved_by: string;
+  received_by: string;
+  remarks: string | null;
+  amount: number;
+  change_returned: number;
+  net_amount: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ExpenseVoucherCreatePayload {
+  voucher_date?: string | null;
+  expense_type: string;
+  receipt_numbers?: string[];
+  prepared_by_delegate_id: number;
+  approved_by_delegate_id: number;
+  received_by: string;
+  remarks?: string | null;
+  amount: number;
+  change_returned?: number;
+}
+
+export interface ExpenseVoucherUpdatePayload {
+  voucher_date?: string | null;
+  expense_type?: string;
+  receipt_numbers?: string[];
+  prepared_by_delegate_id?: number | null;
+  approved_by_delegate_id?: number | null;
+  received_by?: string;
+  remarks?: string | null;
+  amount?: number;
+  change_returned?: number;
+}
+
+export type ExpenseVoucherCreate = ExpenseVoucherCreatePayload;
+export type ExpenseVoucherUpdate = ExpenseVoucherUpdatePayload;
+
+export interface ExpenseVoucherSukliUpdate {
+  change_returned: number;
+}
+
+export interface CashFlowSummary {
+  onsite_amount_total: number;
+  prereg_approved_amount_total: number;
+  prereg_pending_amount_total: number;
+  confirmed_registrations_total: number;
+  registration_amount_total: number;
+  church_contributions_total: number;
+  total_cash_in: number;
+  confirmed_cash_in: number;
+  total_gross_released: number;
+  total_change_returned: number;
+  total_net_expenses: number;
+  ending_cash_balance: number;
+  confirmed_ending_cash_balance: number;
+  total_budget_allocated: number;
+  vouchers_count: number;
+  categories: BudgetCategory[];
 }

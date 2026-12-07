@@ -3,6 +3,8 @@ import type {
   AnalyticsOverview,
   ApprovePreRegistrationResponse,
   AuthResponse,
+  BudgetCategory,
+  CashFlowSummary,
   Church,
   ChurchContributionUpdate,
   Circuit,
@@ -14,6 +16,9 @@ import type {
   DelegateUpdate,
   EventSettings,
   EventSettingsUpdate,
+  ExpenseVoucher,
+  ExpenseVoucherCreatePayload,
+  ExpenseVoucherUpdatePayload,
   PaginatedResponse,
   PreRegistration,
   PreRegistrationCreate,
@@ -22,6 +27,7 @@ import type {
   PublicCircuit,
   PublicZone,
   User,
+  WorkingCommitteeMember,
   Zone,
   ZoneChartResponse,
 } from '../types';
@@ -359,5 +365,45 @@ export const api = {
     zoneChart: (role?: string) =>
       request<ZoneChartResponse>(`/analytics/zone-chart${buildQuery({ role })}`),
     ageChart: () => request<AgeChartResponse>('/analytics/age-chart'),
+  },
+
+  // Expenses, Vouchers & Cash Flow
+  expenses: {
+    categories: () => request<BudgetCategory[]>('/expenses/categories'),
+    updateCategory: (id: number, allocated_amount: number) =>
+      request<BudgetCategory>(`/expenses/categories/${id}`, {
+        method: 'PUT',
+        body: { allocated_amount },
+      }),
+    workingCommittee: () =>
+      request<WorkingCommitteeMember[]>('/expenses/working-committee'),
+    vouchers: (params?: { expense_type?: string; search?: string }) =>
+      request<ExpenseVoucher[]>(`/expenses/vouchers${buildQuery(params)}`),
+    getVoucher: (id: number) => request<ExpenseVoucher>(`/expenses/vouchers/${id}`),
+    createVoucher: (payload: ExpenseVoucherCreatePayload) =>
+      request<ExpenseVoucher>('/expenses/vouchers', {
+        method: 'POST',
+        body: payload,
+      }),
+    updateVoucher: (id: number, payload: ExpenseVoucherUpdatePayload) =>
+      request<ExpenseVoucher>(`/expenses/vouchers/${id}`, {
+        method: 'PUT',
+        body: payload,
+      }),
+    updateSukli: (id: number, change_returned: number) =>
+      request<ExpenseVoucher>(`/expenses/vouchers/${id}/sukli`, {
+        method: 'PATCH',
+        body: { change_returned },
+      }),
+    deleteVoucher: (id: number) =>
+      request<void>(`/expenses/vouchers/${id}`, {
+        method: 'DELETE',
+        responseType: 'void',
+      }),
+    cashFlow: () => request<CashFlowSummary>('/expenses/cash-flow'),
+    downloadVoucherPdf: (id: number) =>
+      request<Blob>(`/expenses/vouchers/${id}/pdf`, { responseType: 'blob' }),
+    downloadSummaryPdf: () =>
+      request<Blob>('/expenses/summary-pdf', { responseType: 'blob' }),
   },
 };

@@ -1,11 +1,19 @@
 """Pydantic v2 request and response schemas strictly matching API_CONTRACT.md."""
 
 from datetime import datetime, timezone
+import json
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.models import Delegate, EventSettings, PreRegistration, compute_age_category
+from app.models import (
+    BudgetCategory,
+    Delegate,
+    EventSettings,
+    ExpenseVoucher,
+    PreRegistration,
+    compute_age_category,
+)
 
 RoleType = Literal["delegate", "pastor", "driver", "guardian", "working committee"]
 PreRegStatusType = Literal["pending", "approved", "rejected"]
@@ -257,9 +265,14 @@ class ChurchUpdate(ChurchCreate):
 class ChurchContributionUpdate(BaseModel):
     contribution_paid: bool
     contribution_amount: float | None = Field(default=None, ge=0)
+    receipt_number: str | None = Field(
+        default=None,
+        max_length=120,
+        validation_alias=AliasChoices("receipt_number", "contribution_receipt_number"),
+    )
     contribution_notes: str | None = Field(default=None, max_length=500)
 
-    @field_validator("contribution_notes")
+    @field_validator("receipt_number", "contribution_notes")
     @classmethod
     def strip_notes(cls, v: str | None) -> str | None:
         return normalize_optional_str(v)
@@ -277,6 +290,7 @@ class ChurchOut(BaseModel):
     contribution_amount: float | None = None
     contribution_paid_at: datetime | None = None
     contribution_notes: str | None = None
+    contribution_receipt_number: str | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -337,10 +351,21 @@ class DelegateCreate(DelegateBase):
     zone_id: int
     circuit_id: int
     church_id: int
+    fee_note: str | None = Field(default=None, max_length=255)
+
+    @field_validator("fee_note")
+    @classmethod
+    def strip_fee_note(cls, v: str | None) -> str | None:
+        return normalize_optional_str(v)
 
 
 class DelegateBatchItem(DelegateBase):
-    pass
+    fee_note: str | None = Field(default=None, max_length=255)
+
+    @field_validator("fee_note")
+    @classmethod
+    def strip_fee_note(cls, v: str | None) -> str | None:
+        return normalize_optional_str(v)
 
 
 class DelegateBatchCreate(BaseModel):
@@ -362,6 +387,7 @@ class DelegateUpdate(BaseModel):
     concerns: str | None = None
     registration_type: RegistrationType | None = None
     amount_paid: float | None = Field(default=None, ge=0)
+    fee_note: str | None = Field(default=None, max_length=255)
     zone_id: int | None = None
     circuit_id: int | None = None
     church_id: int | None = None
@@ -376,7 +402,7 @@ class DelegateUpdate(BaseModel):
             raise ValueError("Name field cannot be blank.")
         return cleaned
 
-    @field_validator("middle_name", "nickname")
+    @field_validator("middle_name", "nickname", "fee_note")
     @classmethod
     def strip_optional(cls, v: str | None) -> str | None:
         return normalize_optional_str(v)
@@ -417,6 +443,7 @@ class DelegateOut(BaseModel):
     concerns: str | None
     registration_type: str
     amount_paid: float | None
+    fee_note: str | None = None
     zone_id: int
     zone_name: str
     circuit_id: int
@@ -452,6 +479,7 @@ class BulkDeleteResponse(BaseModel):
 
 
 class PreRegistrationCreate(DelegateCreate):
+    fee_note: None = Field(default=None, exclude=True)
     contact_number: str | None = Field(default=None, max_length=50)
     amount_paid: float | None = Field(default=None, ge=0)
     reference_number: str | None = Field(default=None, max_length=120)
@@ -469,6 +497,7 @@ class PreRegistrationCreate(DelegateCreate):
 
 
 class PreRegistrationUpdate(DelegateUpdate):
+    fee_note: None = Field(default=None, exclude=True)
     contact_number: str | None = Field(default=None, max_length=50)
     amount_paid: float | None = Field(default=None, ge=0)
     reference_number: str | None = Field(default=None, max_length=120)
@@ -607,6 +636,183 @@ class AgeChartOut(BaseModel):
 
 
 # ---------------------------------------------------------------------------
+# Expenses, Budget Categories, Vouchers & Cash Flow Schemas
+# ---------------------------------------------------------------------------
+
+
+def clean_receipt_numbers(value: object) -> list[str]:
+    """Parse JSON-encoded or list receipt numbers into a clean list of non-empty strings."""
+    if value is None:
+        return []
+    raw_items: object = value
+    if isinstance(value, str):
+        stripped = value.strip()
+        if not stripped:
+            return []
+        try:
+            parsed = json.loads(stripped)
+            raw_items = parsed if isinstance(parsed, list) else [stripped]
+        except json.JSONDecodeError:
+            raw_items = [part for part in stripped.split(",")]
+    if not isinstance(raw_items, (list, tuple)):
+        raw_items = [raw_items]
+    cleaned: list[str] = []
+    for item in raw_items:
+        text = str(item).strip()
+        if text:
+            cleaned.append(text)
+    return cleaned
+
+
+class BudgetCategoryUpdate(BaseModel):
+    allocated_amount: float = Field(ge=0)
+
+
+class BudgetCategoryOut(BaseModel):
+    id: int
+    name: str
+    allocated_amount: float
+    spent_amount: float
+    remaining_amount: float
+    sort_order: int
+    updated_at: datetime
+
+
+class WorkingCommitteeMemberOut(BaseModel):
+    id: int
+    full_name: str
+    nickname: str | None = None
+    church_name: str
+    zone_name: str
+
+
+class ExpenseVoucherCreate(BaseModel):
+    voucher_date: datetime | None = None
+    expense_type: str = Field(min_length=1, max_length=100)
+    receipt_numbers: list[str] = Field(default_factory=list)
+    prepared_by_delegate_id: int
+    approved_by_delegate_id: int
+    received_by: str = Field(min_length=1, max_length=255)
+    remarks: str | None = Field(default=None, max_length=2000)
+    amount: float = Field(ge=0)
+    change_returned: float = Field(default=0.0, ge=0)
+
+    @field_validator("expense_type", "received_by")
+    @classmethod
+    def strip_required_text(cls, v: str) -> str:
+        cleaned = v.strip()
+        if not cleaned:
+            raise ValueError("Field cannot be blank.")
+        return cleaned
+
+    @field_validator("remarks")
+    @classmethod
+    def strip_remarks(cls, v: str | None) -> str | None:
+        return normalize_optional_str(v)
+
+    @field_validator("receipt_numbers", mode="before")
+    @classmethod
+    def clean_receipts(cls, v: object) -> list[str]:
+        return clean_receipt_numbers(v)
+
+    @model_validator(mode="after")
+    def validate_sukli_not_exceeding_amount(self) -> "ExpenseVoucherCreate":
+        if self.change_returned > self.amount:
+            raise ValueError("Change returned (sukli) cannot exceed amount released.")
+        return self
+
+
+class ExpenseVoucherUpdate(BaseModel):
+    voucher_date: datetime | None = None
+    expense_type: str | None = Field(default=None, min_length=1, max_length=100)
+    receipt_numbers: list[str] | None = None
+    prepared_by_delegate_id: int | None = None
+    approved_by_delegate_id: int | None = None
+    received_by: str | None = Field(default=None, min_length=1, max_length=255)
+    remarks: str | None = Field(default=None, max_length=2000)
+    amount: float | None = Field(default=None, ge=0)
+    change_returned: float | None = Field(default=None, ge=0)
+
+    @field_validator("expense_type", "received_by")
+    @classmethod
+    def strip_optional_required_text(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        cleaned = v.strip()
+        if not cleaned:
+            raise ValueError("Field cannot be blank.")
+        return cleaned
+
+    @field_validator("remarks")
+    @classmethod
+    def strip_remarks(cls, v: str | None) -> str | None:
+        return normalize_optional_str(v)
+
+    @field_validator("receipt_numbers", mode="before")
+    @classmethod
+    def clean_receipts(cls, v: object) -> list[str] | None:
+        if v is None:
+            return None
+        return clean_receipt_numbers(v)
+
+    @model_validator(mode="after")
+    def validate_sukli_if_both_provided(self) -> "ExpenseVoucherUpdate":
+        if self.amount is not None and self.change_returned is not None:
+            if self.change_returned > self.amount:
+                raise ValueError("Change returned (sukli) cannot exceed amount released.")
+        return self
+
+
+class ExpenseVoucherSukliUpdate(BaseModel):
+    change_returned: float = Field(ge=0)
+
+
+class ExpenseVoucherOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    voucher_number: str
+    voucher_date: datetime
+    expense_type: str
+    receipt_numbers: list[str]
+    prepared_by_delegate_id: int | None = None
+    prepared_by: str
+    approved_by_delegate_id: int | None = None
+    approved_by: str
+    received_by: str
+    remarks: str | None = None
+    amount: float
+    change_returned: float
+    net_amount: float
+    created_at: datetime
+    updated_at: datetime
+
+    @field_validator("receipt_numbers", mode="before")
+    @classmethod
+    def parse_receipt_numbers(cls, v: object) -> list[str]:
+        return clean_receipt_numbers(v)
+
+
+class CashFlowSummaryOut(BaseModel):
+    onsite_amount_total: float
+    prereg_approved_amount_total: float
+    prereg_pending_amount_total: float
+    confirmed_registrations_total: float
+    registration_amount_total: float
+    church_contributions_total: float
+    total_cash_in: float
+    confirmed_cash_in: float
+    total_gross_released: float
+    total_change_returned: float
+    total_net_expenses: float
+    ending_cash_balance: float
+    confirmed_ending_cash_balance: float
+    total_budget_allocated: float
+    vouchers_count: int
+    categories: list[BudgetCategoryOut]
+
+
+# ---------------------------------------------------------------------------
 # ORM -> Schema Serializers
 # ---------------------------------------------------------------------------
 
@@ -638,6 +844,7 @@ def delegate_to_out(delegate: Delegate) -> DelegateOut:
         concerns=delegate.concerns,
         registration_type=delegate.registration_type or "onsite",
         amount_paid=delegate.amount_paid,
+        fee_note=delegate.fee_note,
         zone_id=delegate.zone_id,
         zone_name=delegate.zone.zone_name if delegate.zone else "",
         circuit_id=delegate.circuit_id,
@@ -674,4 +881,42 @@ def prereg_to_out(prereg: PreRegistration) -> PreRegistrationOut:
         church_id=prereg.church_id,
         church_name=prereg.church.church_name if prereg.church else "",
         created_at=_ensure_utc(prereg.created_at),
+    )
+
+
+def voucher_to_out(voucher: ExpenseVoucher) -> ExpenseVoucherOut:
+    return ExpenseVoucherOut(
+        id=voucher.id,
+        voucher_number=voucher.voucher_number,
+        voucher_date=_ensure_utc(voucher.voucher_date),
+        expense_type=voucher.expense_type,
+        receipt_numbers=clean_receipt_numbers(voucher.receipt_numbers),
+        prepared_by_delegate_id=voucher.prepared_by_delegate_id,
+        prepared_by=voucher.prepared_by,
+        approved_by_delegate_id=voucher.approved_by_delegate_id,
+        approved_by=voucher.approved_by,
+        received_by=voucher.received_by,
+        remarks=voucher.remarks,
+        amount=round(float(voucher.amount or 0.0), 2),
+        change_returned=round(float(voucher.change_returned or 0.0), 2),
+        net_amount=voucher.net_amount,
+        created_at=_ensure_utc(voucher.created_at),
+        updated_at=_ensure_utc(voucher.updated_at),
+    )
+
+
+def budget_category_to_out(
+    category: BudgetCategory,
+    spent_amount: float = 0.0,
+) -> BudgetCategoryOut:
+    allocated = round(float(category.allocated_amount or 0.0), 2)
+    spent = round(float(spent_amount or 0.0), 2)
+    return BudgetCategoryOut(
+        id=category.id,
+        name=category.name,
+        allocated_amount=allocated,
+        spent_amount=spent,
+        remaining_amount=round(allocated - spent, 2),
+        sort_order=int(category.sort_order or 0),
+        updated_at=_ensure_utc(category.updated_at),
     )

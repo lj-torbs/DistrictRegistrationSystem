@@ -187,6 +187,13 @@ async def public_create_pre_registration(
                 detail="amount_paid cannot be negative.",
             )
 
+    cleaned_ref = normalize_optional_str(reference_number)
+    if not cleaned_ref:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Reference Number / Bank Transaction # is required.",
+        )
+
     validate_org_hierarchy(db, zone_id, circuit_id, church_id)
     saved_filename = await _save_proof_upload(proof_of_payment)
     event_settings = get_or_create_event_settings(db)
@@ -204,7 +211,7 @@ async def public_create_pre_registration(
         concerns=(concerns.strip() if concerns and concerns.strip() else "NA"),
         contact_number=normalize_optional_str(contact_number),
         amount_paid=resolved_amount,
-        reference_number=normalize_optional_str(reference_number),
+        reference_number=cleaned_ref,
         proof_of_payment=saved_filename,
         status="pending",
         submission_date=utcnow(),
@@ -650,7 +657,7 @@ def update_pre_registration(
     validate_org_hierarchy(db, new_zone_id, new_circuit_id, new_church_id)
 
     for field_name, value in data.items():
-        if field_name == "registration_type":
+        if field_name in ("registration_type", "fee_note"):
             continue
         if field_name == "concerns" and (value is None or not str(value).strip()):
             value = "NA"

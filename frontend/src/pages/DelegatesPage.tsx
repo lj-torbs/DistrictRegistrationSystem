@@ -18,6 +18,7 @@ import type {
   Circuit,
   Delegate,
   DelegateRole,
+  EventSettings,
   RegistrationType,
   Zone,
 } from '../types';
@@ -57,6 +58,7 @@ export const DelegatesPage: React.FC = () => {
   const [zones, setZones] = useState<Zone[]>([]);
   const [circuits, setCircuits] = useState<Circuit[]>([]);
   const [churches, setChurches] = useState<Church[]>([]);
+  const [eventSettings, setEventSettings] = useState<EventSettings | null>(null);
 
   // Data state
   const [delegates, setDelegates] = useState<Delegate[]>([]);
@@ -83,10 +85,12 @@ export const DelegatesPage: React.FC = () => {
     concerns: '',
     registration_type: 'onsite' as RegistrationType,
     amount_paid: '',
+    fee_note: '',
     zoneId: '',
     circuitId: '',
     churchId: '',
   });
+  const [editFeeDirty, setEditFeeDirty] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
 
@@ -105,13 +109,22 @@ export const DelegatesPage: React.FC = () => {
     return () => window.clearTimeout(t);
   }, [search]);
 
-  // Load filter dropdown options
+  // Load filter dropdown options & event settings
   useEffect(() => {
     api.zones
       .list()
       .then(setZones)
       .catch(() => {});
+    api.settings
+      .get()
+      .then(setEventSettings)
+      .catch(() => {});
   }, []);
+
+  const onsiteFee = eventSettings?.onsite_fee ?? 750;
+  const preRegFee = eventSettings?.pre_reg_fee ?? 720;
+  const getStandardFee = (regType: RegistrationType) =>
+    regType === 'pre_registration' ? preRegFee : onsiteFee;
 
   useEffect(() => {
     api.circuits
@@ -247,6 +260,13 @@ export const DelegatesPage: React.FC = () => {
   const openEditModal = (d: Delegate) => {
     setEditing(d);
     setEditError(null);
+    const regType: RegistrationType = d.registration_type || 'onsite';
+    const stdFee = getStandardFee(regType);
+    const hasCustomAmount =
+      d.amount_paid !== null &&
+      d.amount_paid !== undefined &&
+      Number(d.amount_paid) !== stdFee;
+    setEditFeeDirty(hasCustomAmount);
     setEditForm({
       first_name: d.first_name,
       last_name: d.last_name,
@@ -257,8 +277,12 @@ export const DelegatesPage: React.FC = () => {
       role: d.role,
       is_pk: d.is_pk,
       concerns: d.concerns || '',
-      registration_type: d.registration_type || 'onsite',
-      amount_paid: d.amount_paid !== null ? String(d.amount_paid) : '',
+      registration_type: regType,
+      amount_paid:
+        d.amount_paid !== null && d.amount_paid !== undefined
+          ? String(d.amount_paid)
+          : String(stdFee),
+      fee_note: d.fee_note || '',
       zoneId: String(d.zone_id),
       circuitId: String(d.circuit_id),
       churchId: String(d.church_id),
@@ -269,6 +293,16 @@ export const DelegatesPage: React.FC = () => {
     e.preventDefault();
     if (!editing) return;
     setEditError(null);
+
+    const trimmedAmount = editForm.amount_paid.trim();
+    if (
+      trimmedAmount !== '' &&
+      (Number.isNaN(Number(trimmedAmount)) || Number(trimmedAmount) < 0)
+    ) {
+      setEditError('Please enter a valid non-negative Amount Paid.');
+      return;
+    }
+
     setSavingEdit(true);
     try {
       await api.delegates.update(editing.id, {
@@ -282,8 +316,8 @@ export const DelegatesPage: React.FC = () => {
         is_pk: editForm.is_pk,
         concerns: editForm.concerns.trim() || 'NA',
         registration_type: editForm.registration_type,
-        amount_paid:
-          editForm.amount_paid.trim() !== '' ? Number(editForm.amount_paid) : null,
+        amount_paid: trimmedAmount !== '' ? Number(trimmedAmount) : null,
+        fee_note: editForm.fee_note.trim() || null,
         zone_id: Number(editForm.zoneId),
         circuit_id: Number(editForm.circuitId),
         church_id: Number(editForm.churchId),
@@ -651,6 +685,14 @@ export const DelegatesPage: React.FC = () => {
                           <div className="mt-0.5 text-[11px] text-stone-400">
                             {d.registration_type === 'pre_registration' ? 'Pre-Reg' : 'On-Site'}
                           </div>
+                          {d.fee_note && (
+                            <div
+                              className="mt-0.5 ml-auto max-w-[160px] truncate text-[11px] font-medium text-amber-800"
+                              title={d.fee_note}
+                            >
+                              {d.fee_note}
+                            </div>
+                          )}
                         </td>
                         <td className="whitespace-nowrap px-4 py-3 text-right">
                           <div className="inline-flex items-center justify-end gap-1">
@@ -877,33 +919,77 @@ export const DelegatesPage: React.FC = () => {
               <label className="fi-label">Registration Type</label>
               <CustomSelect
                 value={editForm.registration_type}
-                onChange={(val) =>
+                onChange={(val) => {
+                  const nextType = val as RegistrationType;
+                  const nextStd = getStandardFee(nextType);
                   setEditForm((p) => ({
                     ...p,
-                    registration_type: val as RegistrationType,
-                  }))
-                }
+                    registration_type: nextType,
+                    amount_paid: editFeeDirty ? p.amount_paid : String(nextStd),
+                  }));
+                }}
                 options={[
-                  { value: 'onsite', label: 'On-Site' },
-                  { value: 'pre_registration', label: 'Pre-Registration' },
+                  { value: 'onsite', label: `On-Site (${formatCurrency(onsiteFee)})` },
+                  {
+                    value: 'pre_registration',
+                    label: `Pre-Registration (${formatCurrency(preRegFee)})`,
+                  },
                 ]}
                 ariaLabel="Registration Type"
               />
             </div>
             <div>
-              <label className="fi-label">Amount Paid (PHP)</label>
-              <input
-                type="number"
-                step="0.01"
-                min={0}
-                className="fi-input tabular-nums"
-                placeholder="e.g. 750.00"
-                value={editForm.amount_paid}
-                onChange={(e) =>
-                  setEditForm((p) => ({ ...p, amount_paid: e.target.value }))
-                }
-              />
+              <div className="mb-1.5 flex items-center justify-between gap-2">
+                <label className="text-sm font-medium text-slate-700">
+                  Amount Paid (PHP)
+                </label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const std = getStandardFee(editForm.registration_type);
+                    setEditForm((p) => ({ ...p, amount_paid: String(std) }));
+                    setEditFeeDirty(false);
+                  }}
+                  className="text-[11px] font-semibold text-amber-700 hover:text-amber-900"
+                >
+                  Use Standard ({formatCurrency(getStandardFee(editForm.registration_type))})
+                </button>
+              </div>
+              <div className="relative">
+                <span className="pointer-events-none absolute left-3 top-2 text-sm font-semibold text-stone-400">
+                  ₱
+                </span>
+                <input
+                  type="number"
+                  step="0.01"
+                  min={0}
+                  className="fi-input pl-7 tabular-nums"
+                  placeholder={String(getStandardFee(editForm.registration_type))}
+                  value={editForm.amount_paid}
+                  onChange={(e) => {
+                    setEditForm((p) => ({ ...p, amount_paid: e.target.value }));
+                    setEditFeeDirty(true);
+                  }}
+                />
+              </div>
+              <p className="mt-1 text-[11px] text-stone-500">
+                Standard {editForm.registration_type === 'pre_registration' ? 'Pre-Reg' : 'On-Site'} rate:{' '}
+                {formatCurrency(getStandardFee(editForm.registration_type))}
+              </p>
             </div>
+          </div>
+
+          <div>
+            <label className="fi-label">Fee Note / Remarks (e.g. Discounted / Hangyo)</label>
+            <input
+              type="text"
+              placeholder="Optional: Discounted / Hangyo, Scholar, Waived..."
+              className="fi-input"
+              value={editForm.fee_note}
+              onChange={(e) =>
+                setEditForm((p) => ({ ...p, fee_note: e.target.value }))
+              }
+            />
           </div>
 
           <div>

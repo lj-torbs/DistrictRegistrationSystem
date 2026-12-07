@@ -129,6 +129,7 @@ class Church(Base):
     contribution_amount: Mapped[float | None] = mapped_column(Float, nullable=True)
     contribution_paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     contribution_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    contribution_receipt_number: Mapped[str | None] = mapped_column(String(120), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
     circuit: Mapped["Circuit"] = relationship("Circuit", back_populates="churches")
@@ -166,6 +167,7 @@ class Delegate(Base):
     concerns: Mapped[str | None] = mapped_column(Text, default="NA", nullable=True)
     registration_type: Mapped[str] = mapped_column(String(30), default="onsite", index=True, nullable=False)
     amount_paid: Mapped[float | None] = mapped_column(Float, nullable=True)
+    fee_note: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     zone_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("zones.id", ondelete="RESTRICT"), index=True, nullable=False
@@ -256,3 +258,52 @@ class PreRegistration(Base):
         if self.proof_of_payment.startswith(("http://", "https://", "/uploads/")):
             return self.proof_of_payment
         return f"/uploads/{self.proof_of_payment}"
+
+
+class BudgetCategory(Base):
+    """Editable convention budget category with seeded default allocations."""
+
+    __tablename__ = "budget_categories"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(100), unique=True, index=True, nullable=False)
+    allocated_amount: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
+    )
+
+
+class ExpenseVoucher(Base):
+    """Convention expense disbursement voucher with receipt numbers and sukli tracking."""
+
+    __tablename__ = "expense_vouchers"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    voucher_number: Mapped[str] = mapped_column(String(30), unique=True, index=True, nullable=False)
+    voucher_date: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    expense_type: Mapped[str] = mapped_column(String(100), index=True, nullable=False)
+    receipt_numbers: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    prepared_by_delegate_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("delegates.id", ondelete="SET NULL"), nullable=True
+    )
+    prepared_by: Mapped[str] = mapped_column(String(255), nullable=False)
+    approved_by_delegate_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("delegates.id", ondelete="SET NULL"), nullable=True
+    )
+    approved_by: Mapped[str] = mapped_column(String(255), nullable=False)
+    received_by: Mapped[str] = mapped_column(String(255), nullable=False)
+    remarks: Mapped[str | None] = mapped_column(Text, nullable=True)
+    amount: Mapped[float] = mapped_column(Float, nullable=False)
+    change_returned: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    created_by_user_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
+    )
+
+    @property
+    def net_amount(self) -> float:
+        return round(float(self.amount or 0.0) - float(self.change_returned or 0.0), 2)

@@ -23,6 +23,7 @@ import {
   UserCheck,
   UserPlus,
   Users,
+  Wallet,
 } from 'lucide-react';
 import { api } from '../api/client';
 import type {
@@ -186,6 +187,13 @@ export const DashboardPage: React.FC = () => {
               >
                 <Building2 className="h-4 w-4" />
                 Church Checklist
+              </Link>
+              <Link
+                to="/expenses"
+                className="inline-flex items-center justify-center gap-2 rounded-lg border border-white/30 bg-white/10 px-3.5 py-2 text-sm font-semibold text-white backdrop-blur-sm transition hover:bg-white/20"
+              >
+                <Wallet className="h-4 w-4" />
+                Cash Flow &amp; Expenses
               </Link>
             </div>
           </div>
@@ -353,13 +361,22 @@ export const DashboardPage: React.FC = () => {
                 {formatCurrency(onsiteFee)}
               </p>
             </div>
-            <Link
-              to="/settings"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-xs font-semibold text-stone-700 transition hover:border-amber-300 hover:bg-amber-50 hover:text-amber-900"
-            >
-              <SlidersHorizontal className="h-3.5 w-3.5 text-amber-700" />
-              Edit Fees
-            </Link>
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                to="/expenses"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300/80 bg-amber-50/80 px-3 py-1.5 text-xs font-semibold text-[#7a440b] transition hover:bg-amber-100"
+              >
+                <Wallet className="h-3.5 w-3.5 text-amber-700" />
+                Cash Flow &amp; Expenses
+              </Link>
+              <Link
+                to="/settings"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-xs font-semibold text-stone-700 transition hover:border-amber-300 hover:bg-amber-50 hover:text-amber-900"
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5 text-amber-700" />
+                Edit Fees
+              </Link>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 divide-y divide-stone-100 sm:grid-cols-2 sm:divide-x sm:divide-y-0 lg:grid-cols-5">

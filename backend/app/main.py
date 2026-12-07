@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.config import CORS_ORIGINS, UPLOAD_DIR
 from app.database import Base, SessionLocal, engine, run_schema_migrations
-from app.routers import analytics, auth, delegates, organization, preregistrations, settings
+from app.routers import analytics, auth, delegates, expenses, organization, preregistrations, settings
 from app.seed import seed_database
 
 logging.basicConfig(
@@ -57,3 +57,4 @@ app.include_router(delegates.router)
 app.include_router(preregistrations.router)
 app.include_router(analytics.router)
 app.include_router(settings.router)
+app.include_router(expenses.router)
