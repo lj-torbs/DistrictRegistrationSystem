@@ -7,7 +7,7 @@ import { ApiError } from '../api/client';
 
 const step = (i: number) => ({ '--i': i }) as React.CSSProperties;
 
-const FADE = 'linear-gradient(to bottom, transparent, #000 14%, #000 86%, transparent)';
+const FADE = 'radial-gradient(ellipse closest-side at 50% 50%, #000 55%, transparent 100%)';
 
 export const LoginPage: React.FC = () => {
   const { user, login } = useAuth();
@@ -55,7 +55,7 @@ export const LoginPage: React.FC = () => {
           src="/sidlak-2026-banner.jpg"
           alt=""
           aria-hidden
-          className="login-drift absolute inset-0 h-full w-full object-cover opacity-90 blur-2xl"
+          className="login-drift absolute inset-0 h-full w-full object-cover blur-3xl"
         />
         <div className="login-hero relative w-full">
           <img
@@ -64,9 +64,6 @@ export const LoginPage: React.FC = () => {
             className="block w-full"
             style={{ maskImage: FADE, WebkitMaskImage: FADE }}
           />
-          <div className="pointer-events-none absolute inset-0 overflow-hidden">
-            <div className="login-sheen absolute inset-y-0 left-0 w-1/4 bg-gradient-to-r from-transparent via-white/30 to-transparent mix-blend-soft-light" />
-          </div>
         </div>
       </aside>
 

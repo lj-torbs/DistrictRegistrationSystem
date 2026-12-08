@@ -335,7 +335,7 @@ html.theme-changing *::after {
   animation: login-hero-in 1.4s var(--ease-out) both;
 }
 .login-drift {
-  animation: login-drift 22s ease-in-out infinite alternate;
+  animation: login-drift 40s ease-in-out infinite alternate;
 }
 .login-sheen {
   animation: login-sheen 9s ease-in-out 1.6s infinite;
@@ -348,8 +348,8 @@ html.theme-changing *::after {
   to { opacity: 1; transform: none; }
 }
 @keyframes login-drift {
-  from { transform: scale(1.35) translate(-3%, -2%); }
-  to { transform: scale(1.5) translate(3%, 3%); }
+  from { transform: scale(1.4) translate(-2%, -1%); }
+  to { transform: scale(1.5) translate(2%, 2%); }
 }
 @keyframes login-sheen {
   0%, 55% { transform: translateX(-130%) skewX(-18deg); }
