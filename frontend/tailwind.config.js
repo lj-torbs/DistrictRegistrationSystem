@@ -24,6 +24,16 @@ const themeVars = plugin(({ addBase }) => {
       dark[`--c-${name}-${s}`] = toRgb(colors[name][STEPS[STEPS.length - 1 - i]]);
     });
   }
+  // Dark surfaces: low-chroma warm greys instead of the mirrored saturated browns,
+  // so panels, borders and text separate cleanly.
+  const darkSurface = {
+    amber: { 50: '#1d1a15', 100: '#292520', 200: '#3b362d', 300: '#58503f' },
+    stone: { 50: '#1b1814', 100: '#25211c', 200: '#34302a', 300: '#4a443b' },
+    slate: { 50: '#1b1814', 100: '#25211c', 200: '#34302a', 300: '#4a443b' },
+  };
+  for (const [name, steps] of Object.entries(darkSurface)) {
+    for (const [step, hex] of Object.entries(steps)) dark[`--c-${name}-${step}`] = toRgb(hex);
+  }
   addBase({ ':root': light, '.dark': dark });
 });
 

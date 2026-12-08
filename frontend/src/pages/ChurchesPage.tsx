@@ -116,6 +116,16 @@ export const ChurchesPage: React.FC = () => {
     return churches;
   }, [churches, paymentFilter]);
 
+  // 143 churches in one list is ~9,000px of scrolling: page it.
+  const PAGE_SIZE = 25;
+  const [page, setPage] = useState(1);
+  const pageCount = Math.max(1, Math.ceil(visibleChurches.length / PAGE_SIZE));
+  const currentPage = Math.min(page, pageCount);
+  const pagedChurches = visibleChurches.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  useEffect(() => {
+    setPage(1);
+  }, [zoneFilter, circuitFilter, debouncedSearch, paymentFilter]);
+
   const modalCircuits = modalZoneId
     ? allCircuits.filter((c) => String(c.zone_id) === modalZoneId)
     : allCircuits;
@@ -458,7 +468,7 @@ export const ChurchesPage: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-stone-100 bg-white">
-                {visibleChurches.map((ch) => {
+                {pagedChurches.map((ch) => {
                   const isToggling = togglingIds.includes(ch.id);
                   return (
                     <tr
@@ -569,6 +579,35 @@ export const ChurchesPage: React.FC = () => {
                 })}
               </tbody>
             </table>
+          </div>
+        )}
+        {visibleChurches.length > PAGE_SIZE && (
+          <div className="flex items-center justify-between gap-3 border-t border-amber-200/50 px-4 py-3 text-sm text-stone-600">
+            <span className="tabular-nums">
+              {(currentPage - 1) * PAGE_SIZE + 1}–
+              {Math.min(currentPage * PAGE_SIZE, visibleChurches.length)} of {visibleChurches.length}
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setPage(currentPage - 1)}
+                disabled={currentPage <= 1}
+                className="fi-btn-secondary"
+              >
+                Previous
+              </button>
+              <span className="tabular-nums">
+                Page {currentPage} of {pageCount}
+              </span>
+              <button
+                type="button"
+                onClick={() => setPage(currentPage + 1)}
+                disabled={currentPage >= pageCount}
+                className="fi-btn-secondary"
+              >
+                Next
+              </button>
+            </div>
           </div>
         )}
       </div>
