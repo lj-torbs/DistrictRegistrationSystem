@@ -81,6 +81,9 @@ export const ExpensesPage: React.FC = () => {
   const [vouchers, setVouchers] = useState<ExpenseVoucher[]>([]);
   const [workingCommittee, setWorkingCommittee] = useState<WorkingCommitteeMember[]>([]);
 
+  // Active tab
+  const [activeTab, setActiveTab] = useState<'vouchers' | 'budgets' | 'cashflow'>('vouchers');
+
   // Filters
   const [categoryFilter, setCategoryFilter] = useState('');
   const [search, setSearch] = useState('');
@@ -668,190 +671,143 @@ export const ExpensesPage: React.FC = () => {
         </div>
       </header>
 
-      {/* Cash Flow Banner / Summary Strip */}
+      {/* Compact Cash Flow KPI Strip */}
       {cashFlow && (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {/* 1. Total Cash In */}
-          <div className="fi-card p-5">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div className="fi-card px-4 py-3.5">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-stone-500">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-500">
                 Total Cash In
               </span>
+              <span className="text-[11px] font-medium text-stone-400">Reg + Churches</span>
             </div>
-            <p className="mt-3 text-2xl font-extrabold tracking-tight tabular-nums text-stone-900">
+            <p className="mt-1.5 text-xl font-extrabold tracking-tight tabular-nums text-stone-900 sm:text-2xl">
               {formatCurrency(cashFlow.total_cash_in)}
             </p>
-            <p className="mt-1 text-xs font-medium text-stone-500">
-              Registrations + Church Contributions
-            </p>
-            <div className="mt-3 space-y-1 border-t border-amber-100 pt-2.5 text-[11px] text-stone-500 tabular-nums">
-              <div className="flex justify-between gap-2">
-                <span>Confirmed Reg (On-Site + Approved)</span>
-                <span className="whitespace-nowrap shrink-0 font-semibold text-stone-700">
-                  {formatCurrency(cashFlow.confirmed_registrations_total)}
-                </span>
-              </div>
-              <div className="flex justify-between gap-2">
-                <span>Pending Pre-Reg</span>
-                <span className="whitespace-nowrap shrink-0 font-semibold text-amber-800">
-                  {formatCurrency(cashFlow.prereg_pending_amount_total)}
-                </span>
-              </div>
-              <div className="flex justify-between gap-2">
-                <span>Church Contributions</span>
-                <span className="whitespace-nowrap shrink-0 font-semibold text-stone-700">
-                  {formatCurrency(cashFlow.church_contributions_total)}
-                </span>
-              </div>
-            </div>
           </div>
 
-          {/* 2. Total Net Expenses */}
-          <div className="fi-card p-5">
+          <div className="fi-card px-4 py-3.5">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-stone-500">
-                Total Net Expenses
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-500">
+                Net Expenses
+              </span>
+              <span className="text-[11px] font-medium text-stone-400">
+                {cashFlow.vouchers_count} voucher{cashFlow.vouchers_count === 1 ? '' : 's'}
               </span>
             </div>
-            <p className="mt-3 text-2xl font-extrabold tracking-tight tabular-nums text-stone-900">
+            <p className="mt-1.5 text-xl font-extrabold tracking-tight tabular-nums text-stone-900 sm:text-2xl">
               {formatCurrency(cashFlow.total_net_expenses)}
             </p>
-            <p className="mt-1 text-xs font-medium text-stone-500">
-              Across {cashFlow.vouchers_count} voucher{cashFlow.vouchers_count === 1 ? '' : 's'}
-            </p>
-            <div className="mt-3 space-y-1 border-t border-amber-100 pt-2.5 text-[11px] text-stone-500 tabular-nums">
-              <div className="flex justify-between gap-2">
-                <span>Gross Cash Released</span>
-                <span className="whitespace-nowrap shrink-0 font-semibold text-stone-700">
-                  {formatCurrency(cashFlow.total_gross_released)}
-                </span>
-              </div>
-              <div className="flex justify-between gap-2">
-                <span>Less: Sukli Returned</span>
-                <span className="whitespace-nowrap shrink-0 font-semibold text-emerald-700">
-                  −{formatCurrency(cashFlow.total_change_returned)}
-                </span>
-              </div>
-            </div>
           </div>
 
-          {/* 3. Ending Cash Balance (supports negative cleanly!) */}
           <div
-            className={`fi-card p-5 ${
+            className={`fi-card px-4 py-3.5 ${
               isNegativeBalance
-                ? 'border-rose-300 bg-gradient-to-br from-rose-50/80 via-white to-rose-50/40'
-                : 'border-emerald-200/80 bg-gradient-to-br from-emerald-50/50 via-white to-amber-50/40'
+                ? 'border-rose-300 bg-rose-50/60'
+                : 'border-emerald-200/80 bg-emerald-50/40'
             }`}
           >
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-stone-500">
-                Ending Cash Balance
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-500">
+                Ending Balance
               </span>
-              <span
-                className={`rounded-lg p-1.5 ${
-                  isNegativeBalance
-                    ? 'bg-rose-100 text-rose-700'
-                    : 'bg-emerald-100 text-emerald-700'
-                }`}
-              >
-                <Wallet className="h-4 w-4" />
-              </span>
+              {isNegativeBalance ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-800">
+                  <AlertTriangle className="h-3 w-3" />
+                  Deficit
+                </span>
+              ) : (
+                <Wallet className="h-4 w-4 text-emerald-700" />
+              )}
             </div>
             <p
-              className={`mt-3 text-2xl font-extrabold tracking-tight tabular-nums ${
+              className={`mt-1.5 text-xl font-extrabold tracking-tight tabular-nums sm:text-2xl ${
                 isNegativeBalance ? 'text-rose-700' : 'text-emerald-800'
               }`}
             >
               {formatCurrency(endingBalance)}
             </p>
-            <div className="mt-1.5 flex items-center gap-1.5">
-              {isNegativeBalance ? (
-                <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2 py-0.5 text-[11px] font-bold text-rose-800">
-                  <AlertTriangle className="h-3 w-3" />
-                  Deficit / Negative Balance
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
-                  <CheckCircle2 className="h-3 w-3" />
-                  Cash In − Net Expenses
-                </span>
-              )}
-            </div>
-            <div className="mt-3 space-y-1 border-t border-stone-200/70 pt-2.5 text-[11px] text-stone-500 tabular-nums">
-              <div className="flex justify-between gap-2">
-                <span>Confirmed Cash Only Balance</span>
-                <span
-                  className={`whitespace-nowrap shrink-0 font-semibold ${
-                    cashFlow.confirmed_ending_cash_balance < 0
-                      ? 'text-rose-700'
-                      : 'text-stone-700'
-                  }`}
-                >
-                  {formatCurrency(cashFlow.confirmed_ending_cash_balance)}
-                </span>
-              </div>
-            </div>
           </div>
 
-          {/* 4. Total Budget Allocated */}
-          <div className="fi-card p-5">
+          <div className="fi-card px-4 py-3.5">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-stone-500">
-                Total Budget Allocated
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-500">
+                Budget Allocated
               </span>
-              <span className="rounded-lg bg-amber-100/80 p-1.5 text-[#7a440b]">
-                <Calculator className="h-4 w-4" />
-              </span>
+              <Calculator className="h-4 w-4 text-amber-700/70" />
             </div>
-            <p className="mt-3 text-2xl font-extrabold tracking-tight tabular-nums text-[#5a3208]">
+            <p className="mt-1.5 text-xl font-extrabold tracking-tight tabular-nums text-[#5a3208] sm:text-2xl">
               {formatCurrency(cashFlow.total_budget_allocated)}
             </p>
-            <p className="mt-1 text-xs font-medium text-stone-500">
-              Across {categories.length} budget categories
-            </p>
-            <div className="mt-3 space-y-1 border-t border-amber-100 pt-2.5 text-[11px] text-stone-500 tabular-nums">
-              <div className="flex justify-between gap-2">
-                <span>Remaining Budget Pool</span>
-                <span
-                  className={`whitespace-nowrap shrink-0 font-semibold ${
-                    cashFlow.total_budget_allocated - cashFlow.total_net_expenses < 0
-                      ? 'text-rose-700'
-                      : 'text-stone-700'
-                  }`}
-                >
-                  {formatCurrency(
-                    cashFlow.total_budget_allocated - cashFlow.total_net_expenses
-                  )}
-                </span>
-              </div>
-            </div>
           </div>
         </div>
       )}
 
-      {/* Section 1: Expense Vouchers */}
-      <div className="fi-card overflow-hidden">
-        <div className="flex flex-col justify-between gap-4 border-b border-amber-100 px-6 py-4 sm:flex-row sm:items-center">
-          <div>
-            <h2 className="text-base font-bold text-stone-900">
-              Expense Vouchers ({vouchers.length})
-            </h2>
-            <p className="text-xs text-stone-500">
-              Click any <span className="font-semibold text-amber-800">Voucher #</span> (e.g. V-2026-0001) to view full details, update change returned (sukli), or print its A5 voucher.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={openCreateVoucherModal}
-            className="fi-btn-primary shrink-0"
+      {/* Tab Navigation Bar */}
+      <div className="flex flex-wrap items-center gap-1.5 border-b border-amber-200/80 pb-px">
+        <button
+          type="button"
+          onClick={() => setActiveTab('vouchers')}
+          className={`inline-flex items-center gap-2 rounded-t-xl border-b-2 px-4 py-2.5 text-sm font-semibold transition ${
+            activeTab === 'vouchers'
+              ? 'border-[#8f4e0c] bg-white text-[#5a3208] shadow-sm'
+              : 'border-transparent text-stone-500 hover:bg-amber-50/60 hover:text-stone-900'
+          }`}
+        >
+          <Receipt className="h-4 w-4" />
+          Expense Vouchers
+          <span
+            className={`rounded-full px-2 py-0.5 text-xs tabular-nums ${
+              activeTab === 'vouchers'
+                ? 'bg-amber-100 text-[#7a440b]'
+                : 'bg-stone-100 text-stone-600'
+            }`}
           >
-            <Plus className="h-4 w-4" />
-            New Voucher
-          </button>
-        </div>
+            {vouchers.length}
+          </span>
+        </button>
 
-        {/* Voucher Filters */}
-        <div className="border-b border-stone-100 bg-[#fffdf7]/80 px-6 py-3.5">
+        <button
+          type="button"
+          onClick={() => setActiveTab('budgets')}
+          className={`inline-flex items-center gap-2 rounded-t-xl border-b-2 px-4 py-2.5 text-sm font-semibold transition ${
+            activeTab === 'budgets'
+              ? 'border-[#8f4e0c] bg-white text-[#5a3208] shadow-sm'
+              : 'border-transparent text-stone-500 hover:bg-amber-50/60 hover:text-stone-900'
+          }`}
+        >
+          <Coins className="h-4 w-4" />
+          Budget Categories
+          <span
+            className={`rounded-full px-2 py-0.5 text-xs tabular-nums ${
+              activeTab === 'budgets'
+                ? 'bg-amber-100 text-[#7a440b]'
+                : 'bg-stone-100 text-stone-600'
+            }`}
+          >
+            {categories.length}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('cashflow')}
+          className={`inline-flex items-center gap-2 rounded-t-xl border-b-2 px-4 py-2.5 text-sm font-semibold transition ${
+            activeTab === 'cashflow'
+              ? 'border-[#8f4e0c] bg-white text-[#5a3208] shadow-sm'
+              : 'border-transparent text-stone-500 hover:bg-amber-50/60 hover:text-stone-900'
+          }`}
+        >
+          <Wallet className="h-4 w-4" />
+          Cash Flow Breakdown
+        </button>
+      </div>
+
+      {/* Tab 1: Expense Vouchers */}
+      {activeTab === 'vouchers' && (
+      <div className="fi-card overflow-hidden">
+        {/* Voucher Filters & Quick Hint */}
+        <div className="border-b border-stone-100 bg-[#fffdf7]/80 px-5 py-3.5">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
             <div className="relative sm:col-span-6">
               <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-stone-400" />
@@ -877,7 +833,7 @@ export const ExpensesPage: React.FC = () => {
             </div>
 
             <div className="flex items-center sm:col-span-2">
-              {hasFilters && (
+              {hasFilters ? (
                 <button
                   type="button"
                   onClick={() => {
@@ -890,6 +846,10 @@ export const ExpensesPage: React.FC = () => {
                   <RotateCcw className="h-3.5 w-3.5" />
                   Reset
                 </button>
+              ) : (
+                <span className="text-xs text-stone-400">
+                  Click <strong className="text-amber-800">Voucher #</strong> for sukli
+                </span>
               )}
             </div>
           </div>
@@ -1069,8 +1029,10 @@ export const ExpensesPage: React.FC = () => {
           </div>
         )}
       </div>
+      )}
 
-      {/* Section 2: 9 Budget Categories */}
+      {/* Tab 2: 9 Budget Categories */}
+      {activeTab === 'budgets' && (
       <div className="fi-card overflow-hidden">
         <div className="flex flex-col justify-between gap-2 border-b border-amber-100 px-6 py-4 sm:flex-row sm:items-center">
           <div>
@@ -1192,6 +1154,145 @@ export const ExpensesPage: React.FC = () => {
           </table>
         </div>
       </div>
+      )}
+
+      {/* Tab 3: Cash Flow Breakdown */}
+      {activeTab === 'cashflow' && cashFlow && (
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+          {/* Cash In Card */}
+          <div className="fi-card p-6">
+            <div className="flex items-center justify-between border-b border-stone-100 pb-3">
+              <div>
+                <h2 className="text-base font-bold text-stone-900">Cash In (Sources)</h2>
+                <p className="text-xs text-stone-500">Registrations &amp; Church Contributions</p>
+              </div>
+              <span className="text-lg font-extrabold tabular-nums text-stone-900">
+                {formatCurrency(cashFlow.total_cash_in)}
+              </span>
+            </div>
+            <div className="mt-4 space-y-3 text-sm tabular-nums">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-stone-600">Confirmed Reg (On-Site + Approved)</span>
+                <span className="whitespace-nowrap shrink-0 font-semibold text-stone-900">
+                  {formatCurrency(cashFlow.confirmed_registrations_total)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-stone-600">Pending Pre-Registrations</span>
+                <span className="whitespace-nowrap shrink-0 font-semibold text-amber-800">
+                  {formatCurrency(cashFlow.prereg_pending_amount_total)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-stone-600">Church Contributions Paid</span>
+                <span className="whitespace-nowrap shrink-0 font-semibold text-stone-900">
+                  {formatCurrency(cashFlow.church_contributions_total)}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Cash Out Card */}
+          <div className="fi-card p-6">
+            <div className="flex items-center justify-between border-b border-stone-100 pb-3">
+              <div>
+                <h2 className="text-base font-bold text-stone-900">Cash Out (Expenses)</h2>
+                <p className="text-xs text-stone-500">
+                  Across {cashFlow.vouchers_count} voucher{cashFlow.vouchers_count === 1 ? '' : 's'}
+                </p>
+              </div>
+              <span className="text-lg font-extrabold tabular-nums text-stone-900">
+                {formatCurrency(cashFlow.total_net_expenses)}
+              </span>
+            </div>
+            <div className="mt-4 space-y-3 text-sm tabular-nums">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-stone-600">Gross Cash Released</span>
+                <span className="whitespace-nowrap shrink-0 font-semibold text-stone-900">
+                  {formatCurrency(cashFlow.total_gross_released)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-stone-600">Less: Sukli Returned</span>
+                <span className="whitespace-nowrap shrink-0 font-semibold text-emerald-700">
+                  −{formatCurrency(cashFlow.total_change_returned)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2 border-t border-stone-100 pt-2.5 font-bold">
+                <span className="text-stone-800">Net Expenses</span>
+                <span className="whitespace-nowrap shrink-0 text-[#5a3208]">
+                  {formatCurrency(cashFlow.total_net_expenses)}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Ending Balance & Budget Pool Card */}
+          <div
+            className={`fi-card p-6 ${
+              isNegativeBalance
+                ? 'border-rose-300 bg-rose-50/40'
+                : 'border-emerald-200/80 bg-emerald-50/30'
+            }`}
+          >
+            <div className="flex items-center justify-between border-b border-stone-200/70 pb-3">
+              <div>
+                <h2 className="text-base font-bold text-stone-900">Net Cash Position</h2>
+                <p className="text-xs text-stone-500">Cash In − Net Expenses</p>
+              </div>
+              {isNegativeBalance ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2.5 py-0.5 text-xs font-bold text-rose-800">
+                  <AlertTriangle className="h-3.5 w-3.5" />
+                  Deficit
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  Positive
+                </span>
+              )}
+            </div>
+            <div className="mt-4 space-y-3 text-sm tabular-nums">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-medium text-stone-700">Total Ending Balance</span>
+                <span
+                  className={`whitespace-nowrap shrink-0 text-lg font-extrabold ${
+                    isNegativeBalance ? 'text-rose-700' : 'text-emerald-800'
+                  }`}
+                >
+                  {formatCurrency(endingBalance)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-stone-600">Confirmed Cash Only Balance</span>
+                <span
+                  className={`whitespace-nowrap shrink-0 font-semibold ${
+                    cashFlow.confirmed_ending_cash_balance < 0
+                      ? 'text-rose-700'
+                      : 'text-stone-900'
+                  }`}
+                >
+                  {formatCurrency(cashFlow.confirmed_ending_cash_balance)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2 border-t border-stone-200/70 pt-2.5">
+                <span className="text-stone-600">Remaining Budget Pool</span>
+                <span
+                  className={`whitespace-nowrap shrink-0 font-semibold ${
+                    cashFlow.total_budget_allocated - cashFlow.total_net_expenses < 0
+                      ? 'text-rose-700'
+                      : 'text-stone-900'
+                  }`}
+                >
+                  {formatCurrency(
+                    cashFlow.total_budget_allocated - cashFlow.total_net_expenses
+                  )}
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Create / Edit Expense Voucher Modal */}
       <Modal
