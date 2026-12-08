@@ -133,12 +133,17 @@ export const ExpensesPage: React.FC = () => {
   const openOrDownloadPdf = useCallback(
     (blob: Blob, filename: string) => {
       const url = URL.createObjectURL(blob);
-      const win = window.open(url, '_blank', 'noopener,noreferrer');
-      if (!win) {
+      const win = window.open(url, '_blank');
+      if (win) {
+        try {
+          win.opener = null;
+        } catch {
+          /* ignore */
+        }
+        toast.success('PDF opened in new tab', filename);
+      } else {
         downloadBlob(blob, filename);
         toast.success('PDF downloaded', filename);
-      } else {
-        toast.success('PDF opened in new tab', filename);
       }
       window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
     },
@@ -693,21 +698,21 @@ export const ExpensesPage: React.FC = () => {
               Registrations + Church Contributions
             </p>
             <div className="mt-3 space-y-1 border-t border-amber-100 pt-2.5 text-[11px] text-stone-500 tabular-nums">
-              <div className="flex justify-between">
+              <div className="flex justify-between gap-2">
                 <span>Confirmed Reg (On-Site + Approved)</span>
-                <span className="font-semibold text-stone-700">
+                <span className="whitespace-nowrap shrink-0 font-semibold text-stone-700">
                   {formatCurrency(cashFlow.confirmed_registrations_total)}
                 </span>
               </div>
-              <div className="flex justify-between">
+              <div className="flex justify-between gap-2">
                 <span>Pending Pre-Reg</span>
-                <span className="font-semibold text-amber-800">
+                <span className="whitespace-nowrap shrink-0 font-semibold text-amber-800">
                   {formatCurrency(cashFlow.prereg_pending_amount_total)}
                 </span>
               </div>
-              <div className="flex justify-between">
+              <div className="flex justify-between gap-2">
                 <span>Church Contributions</span>
-                <span className="font-semibold text-stone-700">
+                <span className="whitespace-nowrap shrink-0 font-semibold text-stone-700">
                   {formatCurrency(cashFlow.church_contributions_total)}
                 </span>
               </div>
@@ -731,15 +736,15 @@ export const ExpensesPage: React.FC = () => {
               Across {cashFlow.vouchers_count} voucher{cashFlow.vouchers_count === 1 ? '' : 's'}
             </p>
             <div className="mt-3 space-y-1 border-t border-amber-100 pt-2.5 text-[11px] text-stone-500 tabular-nums">
-              <div className="flex justify-between">
+              <div className="flex justify-between gap-2">
                 <span>Gross Cash Released</span>
-                <span className="font-semibold text-stone-700">
+                <span className="whitespace-nowrap shrink-0 font-semibold text-stone-700">
                   {formatCurrency(cashFlow.total_gross_released)}
                 </span>
               </div>
-              <div className="flex justify-between">
+              <div className="flex justify-between gap-2">
                 <span>Less: Sukli Returned</span>
-                <span className="font-semibold text-emerald-700">
+                <span className="whitespace-nowrap shrink-0 font-semibold text-emerald-700">
                   −{formatCurrency(cashFlow.total_change_returned)}
                 </span>
               </div>
@@ -789,10 +794,10 @@ export const ExpensesPage: React.FC = () => {
               )}
             </div>
             <div className="mt-3 space-y-1 border-t border-stone-200/70 pt-2.5 text-[11px] text-stone-500 tabular-nums">
-              <div className="flex justify-between">
+              <div className="flex justify-between gap-2">
                 <span>Confirmed Cash Only Balance</span>
                 <span
-                  className={`font-semibold ${
+                  className={`whitespace-nowrap shrink-0 font-semibold ${
                     cashFlow.confirmed_ending_cash_balance < 0
                       ? 'text-rose-700'
                       : 'text-stone-700'
@@ -821,10 +826,10 @@ export const ExpensesPage: React.FC = () => {
               Across {categories.length} budget categories
             </p>
             <div className="mt-3 space-y-1 border-t border-amber-100 pt-2.5 text-[11px] text-stone-500 tabular-nums">
-              <div className="flex justify-between">
+              <div className="flex justify-between gap-2">
                 <span>Remaining Budget Pool</span>
                 <span
-                  className={`font-semibold ${
+                  className={`whitespace-nowrap shrink-0 font-semibold ${
                     cashFlow.total_budget_allocated - cashFlow.total_net_expenses < 0
                       ? 'text-rose-700'
                       : 'text-stone-700'
@@ -996,7 +1001,7 @@ export const ExpensesPage: React.FC = () => {
                           {v.receipt_numbers.map((rn, idx) => (
                             <span
                               key={`${rn}-${idx}`}
-                              className="inline-flex items-center rounded bg-amber-50/90 px-1.5 py-0.5 font-mono text-[11px] font-medium text-amber-900 ring-1 ring-inset ring-amber-200"
+                              className="inline-flex items-center whitespace-nowrap rounded bg-amber-50/90 px-1.5 py-0.5 font-mono text-[11px] font-medium text-amber-900 ring-1 ring-inset ring-amber-200"
                             >
                               {rn}
                             </span>
@@ -1368,7 +1373,7 @@ export const ExpensesPage: React.FC = () => {
                 {receiptNumbers.map((rn) => (
                   <span
                     key={rn}
-                    className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 font-mono text-xs font-semibold text-amber-950"
+                    className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 font-mono text-xs font-semibold text-amber-950"
                   >
                     {rn}
                     <button
@@ -1562,7 +1567,7 @@ export const ExpensesPage: React.FC = () => {
                     {quickViewVoucher.receipt_numbers.map((rn, idx) => (
                       <span
                         key={`${rn}-${idx}`}
-                        className="inline-flex items-center rounded-md bg-amber-50 px-2 py-0.5 font-mono text-xs font-semibold text-amber-900 ring-1 ring-inset ring-amber-200"
+                        className="inline-flex items-center whitespace-nowrap rounded-md bg-amber-50 px-2 py-0.5 font-mono text-xs font-semibold text-amber-900 ring-1 ring-inset ring-amber-200"
                       >
                         {rn}
                       </span>

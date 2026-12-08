@@ -696,7 +696,7 @@ export const DashboardPage: React.FC = () => {
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart
                   data={ageLineData}
-                  margin={{ top: 10, right: 16, left: -12, bottom: 0 }}
+                  margin={{ top: 10, right: 16, left: -12, bottom: 16 }}
                 >
                   <defs>
                     <linearGradient id="amberAreaGrad" x1="0" y1="0" x2="0" y2="1">
@@ -713,7 +713,7 @@ export const DashboardPage: React.FC = () => {
                     label={{
                       value: 'Age (years)',
                       position: 'insideBottomRight',
-                      offset: -4,
+                      offset: -2,
                       style: { fontSize: 11, fill: '#a8a29e' },
                     }}
                   />

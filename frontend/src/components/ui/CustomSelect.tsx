@@ -125,10 +125,22 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
       updatePosition();
     };
 
+    const handleEscapeCapture = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
+    };
+
+    document.addEventListener('keydown', handleEscapeCapture, true);
     document.addEventListener('mousedown', handleOutsideClick);
     window.addEventListener('resize', handleScrollOrResize);
     window.addEventListener('scroll', handleScrollOrResize, true);
     return () => {
+      document.removeEventListener('keydown', handleEscapeCapture, true);
       document.removeEventListener('mousedown', handleOutsideClick);
       window.removeEventListener('resize', handleScrollOrResize);
       window.removeEventListener('scroll', handleScrollOrResize, true);
