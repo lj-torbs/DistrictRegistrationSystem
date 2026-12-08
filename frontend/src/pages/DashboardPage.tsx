@@ -1,83 +1,124 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   Area,
   AreaChart,
   CartesianGrid,
-  Cell,
-  Pie,
-  PieChart,
+  ReferenceDot,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
-} from 'recharts';
-import { ArrowRight, Building2, RefreshCw, UserPlus, Wallet } from 'lucide-react';
-import { api } from '../api/client';
-import type { AgeChartResponse, AnalyticsOverview, ZoneChartResponse } from '../types';
-import { Spinner } from '../components/ui/Spinner';
-import { useToast } from '../context/ToastContext';
-import { formatCurrency, formatRoleLabel } from '../utils/format';
+} from "recharts";
+import { ArrowRight, RefreshCw, UserPlus, Wallet } from "lucide-react";
+import { api } from "../api/client";
+import type { AgeChartResponse, AnalyticsOverview } from "../types";
+import { Spinner } from "../components/ui/Spinner";
+import { useToast } from "../context/ToastContext";
+import { formatCurrency, formatRoleLabel } from "../utils/format";
 
-const ZONE_COLORS = ['#2563eb', '#059669', '#d97706', '#e11d48', '#7c3aed'];
+/** Warm categorical set: bronze, gold, terracotta, olive, plum. */
+const ZONE_COLORS = ["#8f4e0c", "#e59e1c", "#b4472f", "#6b7a3a", "#7a5c8f"];
 
-type BreakdownTab = 'zones' | 'age' | 'roles';
+/** Ordered ramp for segmented bars; fg keeps the label readable on each fill. */
+const RAMP = [
+  { bg: "#8f4e0c", fg: "#ffffff" },
+  { bg: "#c97a12", fg: "#2d1b0a" },
+  { bg: "#e59e1c", fg: "#2d1b0a" },
+  { bg: "#f2c66d", fg: "#2d1b0a" },
+];
 
 const AGE_RANGES: Record<string, string> = {
-  Children: 'Under 12',
-  'Young Teens': '12 – 17',
-  'Young People': '18 – 30',
-  Adults: '31+',
+  Children: "Under 12",
+  "Young Teens": "12 – 17",
+  "Young People": "18 – 30",
+  Adults: "31+",
 };
 
-/** One labelled horizontal bar: the common shape for every breakdown. */
-const BarRow: React.FC<{ label: string; hint?: string; count: number; pct: number }> = ({
-  label,
-  hint,
-  count,
-  pct,
+const Panel: React.FC<{
+  title: string;
+  aside?: React.ReactNode;
+  className?: string;
+  children: React.ReactNode;
+}> = ({ title, aside, className = "", children }) => (
+  <section aria-label={title} className={`fi-panel flex flex-col ${className}`}>
+    <header className="flex items-center justify-between gap-3 border-b border-amber-200/50 px-4 py-2.5">
+      <h2 className="text-[13px] font-semibold text-stone-800">{title}</h2>
+      {aside}
+    </header>
+    <div className="flex-1 p-4">{children}</div>
+  </section>
+);
+
+/** Proportional segments in one bar; labels only where a segment is wide enough to hold one. */
+const SegmentBar: React.FC<{
+  segments: { label: string; value: number; bg: string; fg: string }[];
+}> = ({ segments }) => {
+  const total = segments.reduce((n, x) => n + x.value, 0);
+  if (total <= 0)
+    return <div className="h-8 rounded-md bg-amber-100/60" aria-hidden />;
+  return (
+    <div
+      className="flex h-8 gap-0.5 overflow-hidden rounded-md"
+      role="img"
+      aria-label="Breakdown"
+    >
+      {segments
+        .filter((x) => x.value > 0)
+        .map((x) => {
+          const pct = Math.round((x.value / total) * 100);
+          return (
+            <div
+              key={x.label}
+              title={`${x.label}: ${pct}%`}
+              className="flex items-center justify-center text-xs font-semibold tabular-nums"
+              style={{
+                flexGrow: x.value,
+                flexBasis: 0,
+                backgroundColor: x.bg,
+                color: x.fg,
+              }}
+            >
+              {pct >= 9 ? `${pct}%` : ""}
+            </div>
+          );
+        })}
+    </div>
+  );
+};
+
+const Pill: React.FC<{ tone: "amber" | "rose"; children: React.ReactNode }> = ({
+  tone,
+  children,
 }) => (
-  <li className="py-2.5">
-    <div className="flex items-baseline justify-between gap-3 text-sm">
-      <span className="font-medium text-stone-800">
-        {label}
-        {hint && <span className="ml-2 text-xs font-normal text-stone-500">{hint}</span>}
-      </span>
-      <span className="tabular-nums text-stone-900">
-        <span className="font-semibold">{count}</span>
-        <span className="ml-2 inline-block w-9 text-right text-xs text-stone-500">{pct}%</span>
-      </span>
-    </div>
-    <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-amber-100/70">
-      <div
-        className="h-full rounded-full bg-amber-600 transition-[width] duration-700"
-        style={{ width: `${pct}%` }}
-      />
-    </div>
-  </li>
+  <span
+    className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+      tone === "rose"
+        ? "bg-rose-100 text-rose-800"
+        : "bg-amber-100 text-amber-900"
+    }`}
+  >
+    {children}
+  </span>
 );
 
 export const DashboardPage: React.FC = () => {
   const toast = useToast();
   const [overview, setOverview] = useState<AnalyticsOverview | null>(null);
-  const [zoneChart, setZoneChart] = useState<ZoneChartResponse | null>(null);
   const [ageChart, setAgeChart] = useState<AgeChartResponse | null>(null);
   const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState<BreakdownTab>('zones');
 
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [ov, zc, ac] = await Promise.all([
+      const [ov, ac] = await Promise.all([
         api.analytics.overview(),
-        api.analytics.zoneChart(undefined),
         api.analytics.ageChart(),
       ]);
       setOverview(ov);
-      setZoneChart(zc);
       setAgeChart(ac);
     } catch {
-      toast.error('Failed to load dashboard analytics');
+      toast.error("Failed to load dashboard analytics");
     } finally {
       setLoading(false);
     }
@@ -93,141 +134,438 @@ export const DashboardPage: React.FC = () => {
   }
 
   const o = overview;
-  const eventName = o?.settings?.event_name || 'SIDLAK 2026';
-  const tagline = o?.settings?.event_tagline || "Radiating Christ's Light in Every Season";
+  const eventName = o?.settings?.event_name || "SIDLAK 2026";
+  const tagline =
+    o?.settings?.event_tagline || "Radiating Christ's Light in Every Season";
   const preRegFee = o?.settings?.pre_reg_fee ?? 720;
   const onsiteFee = o?.settings?.onsite_fee ?? 750;
   const pastors = (o?.total_pastors ?? 0) + (o?.pending_pastors ?? 0);
   const churchesPaid = o?.churches_paid_count ?? 0;
   const churchesTotal = o?.total_churches ?? 0;
   const churchesUnpaid = Math.max(churchesTotal - churchesPaid, 0);
-  const churchPct = churchesTotal > 0 ? Math.round((churchesPaid / churchesTotal) * 100) : 0;
+  const churchPct =
+    churchesTotal > 0 ? Math.round((churchesPaid / churchesTotal) * 100) : 0;
   const pendingPre = o?.pending_pre_registrations ?? 0;
   const maxZone = Math.max(1, ...(o?.zones ?? []).map((z) => z.combined_total));
   const confirmed = o?.total_delegates ?? 0;
 
-  const zonePie = (zoneChart?.items || []).map((item, idx) => ({
-    name: item.zone_name,
-    value: item.count,
-    color: ZONE_COLORS[idx % ZONE_COLORS.length],
+  const ageLine = (ageChart?.items || []).map((i) => ({
+    age: String(i.age),
+    count: i.count,
   }));
-  const ageLine = (ageChart?.items || []).map((i) => ({ age: String(i.age), count: i.count }));
+  const ageTotal = ageLine.reduce((n, x) => n + x.count, 0);
+  const avgAge =
+    ageTotal > 0
+      ? ageLine.reduce((n, x) => n + Number(x.age) * x.count, 0) / ageTotal
+      : 0;
+  const peak = ageLine.reduce<{ age: string; count: number } | null>(
+    (best, x) => (x.count > (best?.count ?? 0) ? x : best),
+    null,
+  );
+  const tt = {
+    contentStyle: {
+      background: "rgb(var(--c-amber-50))",
+      border: "1px solid rgb(var(--c-amber-200))",
+      borderRadius: 8,
+      fontSize: 12,
+      color: "rgb(var(--c-stone-900))",
+    },
+    labelStyle: { color: "rgb(var(--c-stone-700))" },
+  };
 
-  const attention: { to: string; label: string; detail: string }[] = [];
+  const attention: {
+    to: string;
+    label: string;
+    detail: string;
+    tag: string;
+    tone: "amber" | "rose";
+  }[] = [];
   if (pendingPre > 0) {
     attention.push({
-      to: '/pre-registrations',
-      label: `${pendingPre} pre-registration${pendingPre === 1 ? '' : 's'} to review`,
+      to: "/pre-registrations",
+      label: `${pendingPre} pre-registration${pendingPre === 1 ? "" : "s"} to review`,
       detail: `${formatCurrency(o?.prereg_pending_amount_total ?? 0)} awaiting approval`,
+      tag: "Review",
+      tone: "amber",
     });
   }
   if (churchesUnpaid > 0) {
     attention.push({
-      to: '/churches',
+      to: "/churches",
       label: `${churchesUnpaid} churches have not paid`,
-      detail: 'Record contributions in the checklist',
+      detail: "Record contributions in the checklist",
+      tag: "Unpaid",
+      tone: "rose",
     });
   }
 
-  return (
-    <div className="space-y-8">
-      <header className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-        <div className="min-w-0">
-          <h1 className="font-display text-2xl font-bold tracking-wide text-amber-950 sm:text-3xl">
-            {eventName}
-          </h1>
-          <p className="mt-1 text-sm text-stone-600">{tagline}</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button type="button" onClick={loadAll} disabled={loading} className="fi-btn-secondary">
-            <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
-            Refresh
-          </button>
-          <Link to="/expenses" className="fi-btn-secondary">
-            <Wallet className="h-4 w-4" />
-            Cash flow
-          </Link>
-          <Link to="/delegates/create" className="fi-btn-primary">
-            <UserPlus className="h-4 w-4" />
-            Register delegate
-          </Link>
-        </div>
-      </header>
+  const sources = [
+    {
+      label: "On-site",
+      value: o?.onsite_amount_total ?? 0,
+      sub: `${o?.onsite_delegates_count ?? 0} delegates · ${formatCurrency(onsiteFee)} each`,
+      ...RAMP[0],
+    },
+    {
+      label: "Pre-reg approved",
+      value: o?.prereg_approved_amount_total ?? 0,
+      sub: `${o?.prereg_approved_count ?? 0} delegates · ${formatCurrency(preRegFee)} each`,
+      ...RAMP[2],
+    },
+    {
+      label: "Church contributions",
+      value: o?.church_contributions_total ?? 0,
+      sub: `${churchesPaid} of ${churchesTotal} churches`,
+      bg: "#b4472f",
+      fg: "#ffffff",
+    },
+  ];
 
-      {/* 1. Headline: the two numbers staff check first, with what makes up the money */}
-      <section aria-label="Registration totals" className="grid gap-8 lg:grid-cols-12">
-        <div className="lg:col-span-8">
-          <div className="grid gap-6 sm:grid-cols-2">
-            <Link to="/delegates" className="group block">
-              <p className="text-sm font-medium text-stone-600">Delegates, including pre-registration</p>
-              <p className="mt-1 font-display text-5xl font-bold tabular-nums text-amber-950 sm:text-6xl">
-                {o?.combined_total_delegates ?? 0}
-              </p>
-              <p className="mt-1 text-sm text-stone-600">
-                {confirmed} confirmed · {pastors} pastors · {o?.total_pk ?? 0} pastor&apos;s kids
-              </p>
-            </Link>
-            <div>
-              <p className="text-sm font-medium text-stone-600">Total collected</p>
-              <p className="mt-1 font-display text-4xl font-bold tabular-nums text-amber-950 sm:text-5xl">
-                {formatCurrency(o?.grand_total_amount ?? 0)}
-              </p>
-              <p className="mt-1 text-sm text-stone-600">Registrations plus church contributions</p>
-            </div>
+  return (
+    <div className="space-y-4">
+      {/* Header strip: identity, the figures staff check first, and the actions */}
+      <section aria-label="Registration totals" className="fi-panel">
+        <div className="flex flex-wrap items-center justify-between gap-4 p-5 pb-4">
+          <div className="min-w-0">
+            <h1 className="font-display text-2xl font-bold tracking-wide text-amber-950">
+              {eventName}
+            </h1>
+            <p className="mt-0.5 text-sm text-stone-600">{tagline}</p>
           </div>
 
-          <dl className="mt-6 grid grid-cols-2 gap-x-6 gap-y-3 border-t border-amber-200/60 pt-4 text-sm sm:grid-cols-4">
-            <div>
-              <dt className="text-stone-600">On-site ({o?.onsite_delegates_count ?? 0})</dt>
-              <dd className="font-semibold tabular-nums text-stone-900">
-                {formatCurrency(o?.onsite_amount_total ?? 0)}
-              </dd>
-              <dd className="text-xs text-stone-500">{formatCurrency(onsiteFee)} each</dd>
-            </div>
-            <div>
-              <dt className="text-stone-600">Pre-reg approved ({o?.prereg_approved_count ?? 0})</dt>
-              <dd className="font-semibold tabular-nums text-stone-900">
-                {formatCurrency(o?.prereg_approved_amount_total ?? 0)}
-              </dd>
-              <dd className="text-xs text-stone-500">{formatCurrency(preRegFee)} each</dd>
-            </div>
-            <div>
-              <dt className="text-stone-600">Pre-reg pending</dt>
-              <dd className="font-semibold tabular-nums text-stone-900">
-                {formatCurrency(o?.prereg_pending_amount_total ?? 0)}
-              </dd>
-              <dd className="text-xs text-stone-500">Not counted until approved</dd>
-            </div>
-            <div>
-              <dt className="text-stone-600">Church contributions</dt>
-              <dd className="font-semibold tabular-nums text-stone-900">
-                {formatCurrency(o?.church_contributions_total ?? 0)}
-              </dd>
-              <dd className="text-xs text-stone-500">
-                {churchesPaid} of {churchesTotal} churches
-              </dd>
-            </div>
-          </dl>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={loadAll}
+              disabled={loading}
+              className="fi-btn-secondary"
+            >
+              <RefreshCw
+                className={`h-4 w-4 ${loading ? "animate-spin" : ""}`}
+              />
+              Refresh
+            </button>
+            <Link to="/expenses" className="fi-btn-secondary">
+              <Wallet className="h-4 w-4" />
+              Cash flow
+            </Link>
+            <Link to="/delegates/create" className="fi-btn-primary">
+              <UserPlus className="h-4 w-4" />
+              Register delegate
+            </Link>
+          </div>
         </div>
+        <dl className="grid grid-cols-2 gap-y-4 border-t border-amber-200/50 px-5 py-4 md:grid-cols-4 md:divide-x md:divide-amber-200/60">
+          <div className="md:px-5 md:first:pl-0 md:last:pr-0">
+            <dt className="text-xs text-stone-600">
+              Delegates, incl. pre-registration
+            </dt>
+            <dd className="font-display text-3xl font-bold tabular-nums text-amber-950">
+              <Link to="/delegates" className="hover:underline">
+                {o?.combined_total_delegates ?? 0}
+              </Link>
+            </dd>
+            <dd className="text-xs text-stone-600">
+              {confirmed} confirmed · {pastors} pastors · {o?.total_pk ?? 0} PK
+            </dd>
+          </div>
+          <div className="md:px-5 md:last:pr-0">
+            <dt className="text-xs text-stone-600">Total collected</dt>
+            <dd className="font-display text-3xl font-bold tabular-nums text-amber-950">
+              {formatCurrency(o?.grand_total_amount ?? 0)}
+            </dd>
+            <dd className="text-xs text-stone-600">
+              Registrations plus churches
+            </dd>
+          </div>
+          <div className="md:px-5 md:last:pr-0">
+            <dt className="text-xs text-stone-600">Awaiting approval</dt>
+            <dd className="font-display text-3xl font-bold tabular-nums text-amber-950">
+              {pendingPre}
+            </dd>
+            <dd className="text-xs text-stone-600">
+              {formatCurrency(o?.prereg_pending_amount_total ?? 0)} not yet
+              counted
+            </dd>
+          </div>
+          <div className="md:px-5 md:last:pr-0">
+            <dt className="text-xs text-stone-600">Churches paid</dt>
+            <dd className="font-display text-3xl font-bold tabular-nums text-amber-950">
+              {churchesPaid}
+              <span className="text-lg font-semibold text-stone-500">
+                {" "}
+                / {churchesTotal}
+              </span>
+            </dd>
+            <dd className="text-xs text-stone-600">
+              {churchPct}% of all churches
+            </dd>
+          </div>
+        </dl>
+      </section>
 
-        {/* 2. What needs a decision today */}
-        <aside className="lg:col-span-4">
-          <h2 className="text-sm font-semibold text-stone-700">Needs attention</h2>
+      <div className="grid gap-4 lg:grid-cols-3">
+        {/* Zones, ranked */}
+        <Panel
+          title="Zones"
+          aside={
+            <Link
+              to="/zones"
+              className="text-xs font-semibold text-amber-800 hover:underline"
+            >
+              Manage
+            </Link>
+          }
+        >
+          {!o || o.zones.length === 0 ? (
+            <p className="text-sm text-stone-600">No zones yet.</p>
+          ) : (
+            <ul className="divide-y divide-amber-200/50">
+              {[...o.zones]
+                .sort((a, b) => b.combined_total - a.combined_total)
+                .map((z, idx) => {
+                  const color = ZONE_COLORS[idx % ZONE_COLORS.length];
+                  return (
+                    <li key={z.zone_id} className="py-3 first:pt-0 last:pb-0">
+                      <div className="flex items-baseline justify-between gap-3">
+                        <span className="flex items-center gap-2 text-sm font-semibold text-stone-900">
+                          <span
+                            className="h-2.5 w-2.5 rounded-sm"
+                            style={{ backgroundColor: color }}
+                          />
+                          {z.zone_name}
+                        </span>
+                        <span className="font-display text-xl font-bold tabular-nums text-amber-950">
+                          {z.combined_total}
+                        </span>
+                      </div>
+                      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-amber-100/70">
+                        <div
+                          className="h-full rounded-full transition-[width] duration-700"
+                          style={{
+                            width: `${(z.combined_total / maxZone) * 100}%`,
+                            backgroundColor: color,
+                          }}
+                        />
+                      </div>
+                      <div className="mt-1.5 flex items-baseline justify-between gap-3 text-xs text-stone-600">
+                        <span>
+                          {z.onsite_count} on-site · {z.prereg_approved_count}{" "}
+                          pre-reg
+                          {z.prereg_pending_count > 0 &&
+                            ` · ${z.prereg_pending_count} pending`}{" "}
+                          · {z.pastors_count} pastors
+                        </span>
+                        <span className="shrink-0 font-semibold tabular-nums text-stone-800">
+                          {formatCurrency(z.total_amount)}
+                        </span>
+                      </div>
+                    </li>
+                  );
+                })}
+            </ul>
+          )}
+        </Panel>
+
+        {/* Age profile */}
+        <Panel
+          title="Delegates by age"
+          aside={
+            ageTotal > 0 ? (
+              <span className="text-xs text-stone-600">
+                avg age {avgAge.toFixed(1)}
+              </span>
+            ) : undefined
+          }
+        >
+          {ageLine.length === 0 ? (
+            <p className="text-sm text-stone-600">No age data yet.</p>
+          ) : (
+            <div className="h-44 w-full text-stone-400">
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart
+                  data={ageLine}
+                  margin={{ top: 18, right: 14, left: -22, bottom: 0 }}
+                >
+                  <defs>
+                    <linearGradient id="ageFill" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#c97a12" stopOpacity={0.4} />
+                      <stop
+                        offset="100%"
+                        stopColor="#c97a12"
+                        stopOpacity={0.02}
+                      />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid
+                    stroke="currentColor"
+                    strokeOpacity={0.2}
+                    vertical={false}
+                  />
+                  <XAxis
+                    dataKey="age"
+                    tick={{ fontSize: 11, fill: "currentColor" }}
+                    tickLine={false}
+                    axisLine={false}
+                  />
+                  <YAxis
+                    allowDecimals={false}
+                    tick={{ fontSize: 11, fill: "currentColor" }}
+                    tickLine={false}
+                    axisLine={false}
+                  />
+                  <Tooltip {...tt} />
+                  <Area
+                    type="monotone"
+                    dataKey="count"
+                    stroke="#c97a12"
+                    strokeWidth={2}
+                    fill="url(#ageFill)"
+                  />
+                  {peak && (
+                    <ReferenceDot
+                      x={peak.age}
+                      y={peak.count}
+                      r={4}
+                      fill="#8f4e0c"
+                      stroke="#fff"
+                      strokeWidth={1.5}
+                      label={{
+                        value: `Age ${peak.age}: ${peak.count}`,
+                        position: "top",
+                        fontSize: 11,
+                        fill: "currentColor",
+                      }}
+                    />
+                  )}
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+          <div className="mt-4 space-y-2">
+            <SegmentBar
+              segments={(o?.age_categories ?? []).map((c, i) => ({
+                label: c.category,
+                value: c.count,
+                ...RAMP[i % RAMP.length],
+              }))}
+            />
+            <ul className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs text-stone-600">
+              {(o?.age_categories ?? []).map((c, i) => (
+                <li key={c.category} className="flex items-center gap-1.5">
+                  <span
+                    className="h-2 w-2 shrink-0 rounded-sm"
+                    style={{ backgroundColor: RAMP[i % RAMP.length].bg }}
+                  />
+                  <span className="truncate">
+                    {c.category}{" "}
+                    <span className="text-stone-500">
+                      {AGE_RANGES[c.category]}
+                    </span>
+                  </span>
+                  <span className="ml-auto font-semibold tabular-nums text-stone-800">
+                    {c.count}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </Panel>
+
+        {/* Money: where the total comes from */}
+        <Panel title="Collections">
+          <SegmentBar
+            segments={sources.map((x) => ({
+              label: x.label,
+              value: x.value,
+              bg: x.bg,
+              fg: x.fg,
+            }))}
+          />
+          <ul className="mt-3 divide-y divide-amber-200/50">
+            {sources.map((x) => (
+              <li
+                key={x.label}
+                className="flex items-baseline justify-between gap-3 py-2.5"
+              >
+                <span className="flex min-w-0 items-start gap-2">
+                  <span
+                    className="mt-1.5 h-2 w-2 shrink-0 rounded-sm"
+                    style={{ backgroundColor: x.bg }}
+                  />
+                  <span>
+                    <span className="block text-sm font-semibold text-stone-900">
+                      {x.label}
+                    </span>
+                    <span className="block text-xs text-stone-600">
+                      {x.sub}
+                    </span>
+                  </span>
+                </span>
+                <span className="font-semibold tabular-nums text-stone-900">
+                  {formatCurrency(x.value)}
+                </span>
+              </li>
+            ))}
+            <li className="flex items-baseline justify-between gap-3 py-2.5 text-stone-600">
+              <span>
+                <span className="block text-sm font-semibold">
+                  Pre-reg pending
+                </span>
+                <span className="block text-xs">
+                  Not counted until approved
+                </span>
+              </span>
+              <span className="tabular-nums">
+                {formatCurrency(o?.prereg_pending_amount_total ?? 0)}
+              </span>
+            </li>
+          </ul>
+          <div className="mt-1 flex items-baseline justify-between border-t border-amber-200/70 pt-3">
+            <span className="text-sm font-semibold text-stone-800">
+              Total collected
+            </span>
+            <span className="font-display text-xl font-bold tabular-nums text-amber-950">
+              {formatCurrency(o?.grand_total_amount ?? 0)}
+            </span>
+          </div>
+        </Panel>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-3">
+        <Panel
+          title="Needs attention"
+          aside={
+            attention.length > 0 ? (
+              <span className="text-xs text-stone-600">
+                {attention.length} open
+              </span>
+            ) : undefined
+          }
+        >
           {attention.length === 0 ? (
-            <p className="mt-3 text-sm text-stone-600">
-              Nothing waiting. Pre-registrations are reviewed and every church has paid.
+            <p className="text-sm text-stone-600">
+              Nothing waiting. Pre-registrations are reviewed and every church
+              has paid.
             </p>
           ) : (
-            <ul className="mt-2 divide-y divide-amber-200/60">
+            <ul className="-my-1 divide-y divide-amber-200/50">
               {attention.map((a) => (
                 <li key={a.to}>
                   <Link
                     to={a.to}
                     className="flex items-center justify-between gap-3 py-3 transition hover:text-amber-800"
                   >
-                    <span>
-                      <span className="block text-sm font-semibold text-stone-900">{a.label}</span>
-                      <span className="block text-xs text-stone-600">{a.detail}</span>
+                    <span className="min-w-0">
+                      <span className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-semibold text-stone-900">
+                          {a.label}
+                        </span>
+                        <Pill tone={a.tone}>{a.tag}</Pill>
+                      </span>
+                      <span className="mt-0.5 block text-xs text-stone-600">
+                        {a.detail}
+                      </span>
                     </span>
                     <ArrowRight className="h-4 w-4 shrink-0 text-amber-700" />
                   </Link>
@@ -235,244 +573,95 @@ export const DashboardPage: React.FC = () => {
               ))}
             </ul>
           )}
+        </Panel>
 
-          <div className="mt-5">
-            <div className="flex items-baseline justify-between text-sm">
-              <span className="flex items-center gap-2 font-semibold text-stone-700">
-                <Building2 className="h-4 w-4 text-amber-700" />
-                Church contributions
-              </span>
-              <span className="tabular-nums text-stone-700">
-                {churchesPaid} / {churchesTotal}
-              </span>
-            </div>
-            <div className="mt-2 h-2 overflow-hidden rounded-full bg-amber-100/70">
-              <div
-                className="h-full rounded-full bg-amber-600 transition-[width] duration-700"
-                style={{ width: `${churchPct}%` }}
-              />
-            </div>
-          </div>
-        </aside>
-      </section>
-
-      {/* 3. Where delegates come from, ranked by zone */}
-      {o && o.zones.length > 0 && (
-        <section aria-label="Delegates by zone">
-          <div className="flex items-baseline justify-between">
-            <h2 className="text-base font-bold text-stone-900">Delegates by zone</h2>
-            <Link to="/zones" className="text-sm font-semibold text-amber-800 hover:underline">
-              Manage zones
+        <Panel
+          title="Church contributions"
+          aside={
+            <Link
+              to="/churches"
+              className="text-xs font-semibold text-amber-800 hover:underline"
+            >
+              Open checklist
             </Link>
-          </div>
-          <div className="mt-2 overflow-x-auto">
-            <table className="min-w-full text-left text-sm">
-              <thead className="text-xs text-stone-600">
-                <tr className="border-b border-amber-200/60">
-                  <th className="py-2 pr-4 font-semibold">Zone</th>
-                  <th className="w-1/3 py-2 pr-4 font-semibold">Share of delegates</th>
-                  <th className="py-2 pr-4 text-right font-semibold">On-site</th>
-                  <th className="py-2 pr-4 text-right font-semibold">Pre-reg</th>
-                  <th className="py-2 pr-4 text-right font-semibold">Pending</th>
-                  <th className="py-2 pr-4 text-right font-semibold">Pastors</th>
-                  <th className="py-2 text-right font-semibold">Amount</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-amber-200/40">
-                {o.zones.map((z, idx) => (
-                  <tr key={z.zone_id}>
-                    <td className="py-3 pr-4 font-semibold text-stone-900">{z.zone_name}</td>
-                    <td className="py-3 pr-4">
-                      <div className="flex items-center gap-3">
-                        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-amber-100/70">
-                          <div
-                            className="h-full rounded-full"
-                            style={{
-                              width: `${(z.combined_total / maxZone) * 100}%`,
-                              backgroundColor: ZONE_COLORS[idx % ZONE_COLORS.length],
-                            }}
-                          />
-                        </div>
-                        <span className="w-8 text-right font-semibold tabular-nums text-stone-900">
-                          {z.combined_total}
-                        </span>
-                      </div>
-                    </td>
-                    <td className="py-3 pr-4 text-right tabular-nums">{z.onsite_count}</td>
-                    <td className="py-3 pr-4 text-right tabular-nums">{z.prereg_approved_count}</td>
-                    <td className="py-3 pr-4 text-right tabular-nums text-stone-600">
-                      {z.prereg_pending_count}
-                    </td>
-                    <td className="py-3 pr-4 text-right tabular-nums">{z.pastors_count}</td>
-                    <td className="py-3 text-right font-semibold tabular-nums text-stone-900">
-                      {formatCurrency(z.total_amount)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      )}
-
-      {/* 4. Profile of the delegates: one panel, three views, instead of four stacked cards */}
-      <section aria-label="Delegate profile">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-base font-bold text-stone-900">Delegate profile</h2>
-          <div
-            role="tablist"
-            aria-label="Profile view"
-            className="inline-flex rounded-full bg-amber-100/70 p-1 text-sm font-semibold"
-          >
-            {(
-              [
-                ['zones', 'Zone mix'],
-                ['age', 'Age'],
-                ['roles', 'Roles'],
-              ] as [BreakdownTab, string][]
-            ).map(([key, label]) => (
-              <button
-                key={key}
-                type="button"
-                role="tab"
-                aria-selected={tab === key}
-                onClick={() => setTab(key)}
-                className={`rounded-full px-4 py-1.5 transition ${
-                  tab === key
-                    ? 'bg-white text-amber-950 shadow-sm'
-                    : 'text-stone-600 hover:text-stone-900'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div
-          key={tab}
-          className="mt-4 min-h-[18rem]"
-          style={{ animation: 'fade-in 0.4s var(--ease-out) both' }}
+          }
         >
-          {tab === 'zones' &&
-            (zonePie.length === 0 || (zoneChart?.total ?? 0) === 0 ? (
-              <p className="py-12 text-sm text-stone-600">No delegates registered yet.</p>
-            ) : (
-              <div className="grid items-center gap-8 md:grid-cols-2">
-                <div className="relative mx-auto h-64 w-64">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <PieChart>
-                      <Pie
-                        data={zonePie}
-                        dataKey="value"
-                        nameKey="name"
-                        innerRadius={72}
-                        outerRadius={108}
-                        paddingAngle={3}
-                        stroke="none"
-                      >
-                        {zonePie.map((e) => (
-                          <Cell key={e.name} fill={e.color} />
-                        ))}
-                      </Pie>
-                      <Tooltip />
-                    </PieChart>
-                  </ResponsiveContainer>
-                  <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-                    <span className="font-display text-3xl font-bold tabular-nums text-amber-950">
-                      {zoneChart?.total ?? 0}
-                    </span>
-                    <span className="text-xs text-stone-600">confirmed</span>
-                  </div>
-                </div>
-                <ul className="divide-y divide-amber-200/40">
-                  {zonePie.map((z) => (
-                    <li key={z.name} className="flex items-center justify-between py-2.5 text-sm">
-                      <span className="flex items-center gap-2.5 font-medium text-stone-800">
-                        <span
-                          className="h-2.5 w-2.5 rounded-full"
-                          style={{ backgroundColor: z.color }}
-                        />
-                        {z.name}
-                      </span>
-                      <span className="font-semibold tabular-nums text-stone-900">{z.value}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-
-          {tab === 'age' && (
-            <div className="grid gap-8 md:grid-cols-5">
-              <div className="text-stone-400 md:col-span-3">
-                {ageLine.length === 0 ? (
-                  <p className="py-12 text-sm text-stone-600">No age data yet.</p>
-                ) : (
-                  <div className="h-64 w-full">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <AreaChart data={ageLine} margin={{ top: 8, right: 8, left: -18, bottom: 4 }}>
-                        <defs>
-                          <linearGradient id="ageFill" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="5%" stopColor="#d97706" stopOpacity={0.35} />
-                            <stop offset="95%" stopColor="#d97706" stopOpacity={0.02} />
-                          </linearGradient>
-                        </defs>
-                        <CartesianGrid stroke="currentColor" strokeOpacity={0.25} vertical={false} />
-                        <XAxis
-                          dataKey="age"
-                          tick={{ fontSize: 12, fill: 'currentColor' }}
-                          tickLine={false}
-                          axisLine={false}
-                        />
-                        <YAxis
-                          allowDecimals={false}
-                          tick={{ fontSize: 12, fill: 'currentColor' }}
-                          tickLine={false}
-                          axisLine={false}
-                        />
-                        <Tooltip />
-                        <Area
-                          type="monotone"
-                          dataKey="count"
-                          stroke="#d97706"
-                          strokeWidth={2}
-                          fill="url(#ageFill)"
-                        />
-                      </AreaChart>
-                    </ResponsiveContainer>
-                  </div>
-                )}
-              </div>
-              <ul className="divide-y divide-amber-200/40 md:col-span-2">
-                {(o?.age_categories ?? []).map((c) => (
-                  <BarRow
-                    key={c.category}
-                    label={c.category}
-                    hint={AGE_RANGES[c.category]}
-                    count={c.count}
-                    pct={confirmed > 0 ? Math.round((c.count / confirmed) * 100) : 0}
-                  />
-                ))}
-              </ul>
+          <div className="flex items-baseline gap-2">
+            <span className="font-display text-3xl font-bold tabular-nums text-amber-950">
+              {churchesPaid}
+            </span>
+            <span className="text-sm text-stone-600">
+              of {churchesTotal} churches paid · {churchPct}%
+            </span>
+          </div>
+          <div className="mt-3 h-2 overflow-hidden rounded-full bg-amber-100/70">
+            <div
+              className="h-full rounded-full bg-[#c97a12] transition-[width] duration-700"
+              style={{ width: `${churchPct}%` }}
+            />
+          </div>
+          <dl className="mt-4 space-y-1.5 text-sm">
+            <div className="flex justify-between gap-3">
+              <dt className="text-stone-600">Collected</dt>
+              <dd className="font-semibold tabular-nums text-stone-900">
+                {formatCurrency(o?.church_contributions_total ?? 0)}
+              </dd>
             </div>
-          )}
+            <div className="flex justify-between gap-3">
+              <dt className="text-stone-600">Not yet paid</dt>
+              <dd className="font-semibold tabular-nums text-stone-900">
+                {churchesUnpaid}
+              </dd>
+            </div>
+            {o?.top_church && (
+              <div className="flex justify-between gap-3">
+                <dt className="shrink-0 text-stone-600">Largest delegation</dt>
+                <dd className="truncate text-right font-semibold text-stone-900">
+                  {o.top_church.church_name} ({o.top_church.count})
+                </dd>
+              </div>
+            )}
+          </dl>
+        </Panel>
 
-          {tab === 'roles' && (
-            <ul className="max-w-xl divide-y divide-amber-200/40">
+        <Panel title="Delegates by role">
+          {(o?.roles ?? []).filter((r) => r.count > 0).length === 0 ? (
+            <p className="text-sm text-stone-600">
+              No delegates registered yet.
+            </p>
+          ) : (
+            <ul className="space-y-2.5">
               {(o?.roles ?? [])
                 .filter((r) => r.count > 0)
-                .map((r) => (
-                  <BarRow
-                    key={r.role}
-                    label={formatRoleLabel(r.role)}
-                    count={r.count}
-                    pct={confirmed > 0 ? Math.round((r.count / confirmed) * 100) : 0}
-                  />
-                ))}
+                .map((r) => {
+                  const pct =
+                    confirmed > 0 ? Math.round((r.count / confirmed) * 100) : 0;
+                  return (
+                    <li key={r.role}>
+                      <div className="flex items-baseline justify-between text-sm">
+                        <span className="font-medium text-stone-800">
+                          {formatRoleLabel(r.role)}
+                        </span>
+                        <span className="tabular-nums text-stone-900">
+                          <span className="font-semibold">{r.count}</span>
+                          <span className="ml-2 inline-block w-9 text-right text-xs text-stone-500">
+                            {pct}%
+                          </span>
+                        </span>
+                      </div>
+                      <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-amber-100/70">
+                        <div
+                          className="h-full rounded-full bg-[#c97a12] transition-[width] duration-700"
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </li>
+                  );
+                })}
             </ul>
           )}
-        </div>
-      </section>
+        </Panel>
+      </div>
     </div>
   );
 };

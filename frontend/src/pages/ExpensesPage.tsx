@@ -748,10 +748,10 @@ export const ExpensesPage: React.FC = () => {
         <button
           type="button"
           onClick={() => setActiveTab('vouchers')}
-          className={`inline-flex items-center gap-2 rounded-t-xl border-b-2 px-4 py-2.5 text-sm font-semibold transition ${
+          className={`inline-flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold transition ${
             activeTab === 'vouchers'
-              ? 'border-[#8f4e0c] bg-white text-[#5a3208] shadow-sm'
-              : 'border-transparent text-stone-500 hover:bg-amber-50/60 hover:text-stone-900'
+              ? 'border-[#8f4e0c] text-[#5a3208]'
+              : 'border-transparent text-stone-500 hover:text-stone-900'
           }`}
         >
           <Receipt className="h-4 w-4" />
@@ -770,10 +770,10 @@ export const ExpensesPage: React.FC = () => {
         <button
           type="button"
           onClick={() => setActiveTab('budgets')}
-          className={`inline-flex items-center gap-2 rounded-t-xl border-b-2 px-4 py-2.5 text-sm font-semibold transition ${
+          className={`inline-flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold transition ${
             activeTab === 'budgets'
-              ? 'border-[#8f4e0c] bg-white text-[#5a3208] shadow-sm'
-              : 'border-transparent text-stone-500 hover:bg-amber-50/60 hover:text-stone-900'
+              ? 'border-[#8f4e0c] text-[#5a3208]'
+              : 'border-transparent text-stone-500 hover:text-stone-900'
           }`}
         >
           <Coins className="h-4 w-4" />
@@ -792,10 +792,10 @@ export const ExpensesPage: React.FC = () => {
         <button
           type="button"
           onClick={() => setActiveTab('cashflow')}
-          className={`inline-flex items-center gap-2 rounded-t-xl border-b-2 px-4 py-2.5 text-sm font-semibold transition ${
+          className={`inline-flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold transition ${
             activeTab === 'cashflow'
-              ? 'border-[#8f4e0c] bg-white text-[#5a3208] shadow-sm'
-              : 'border-transparent text-stone-500 hover:bg-amber-50/60 hover:text-stone-900'
+              ? 'border-[#8f4e0c] text-[#5a3208]'
+              : 'border-transparent text-stone-500 hover:text-stone-900'
           }`}
         >
           <Wallet className="h-4 w-4" />

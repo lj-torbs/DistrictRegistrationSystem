@@ -1,21 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import {
-  ArrowLeft,
-  ArrowRight,
-  Building2,
-  CheckCircle2,
-  ClipboardCheck,
-  LayoutDashboard,
-  UserPlus,
-  Wallet,
-  X,
-} from 'lucide-react';
+import { ArrowLeft, ArrowRight, X } from 'lucide-react';
 
 interface GuideStep {
   title: string;
   subtitle: string;
-  icon: React.ReactNode;
   route: string;
   routeLabel: string;
   highlights: string[];
@@ -26,7 +15,6 @@ const GUIDE_STEPS: GuideStep[] = [
   {
     title: 'Welcome to SIDLAK 2026',
     subtitle: 'NEMD Alliance Youth Convention Registration & Finance System',
-    icon: <LayoutDashboard className="h-6 w-6 text-[#7a440b]" />,
     route: '/dashboard',
     routeLabel: 'Open Dashboard',
     highlights: [
@@ -39,7 +27,6 @@ const GUIDE_STEPS: GuideStep[] = [
   {
     title: 'Registering Walk-In & Group Delegates',
     subtitle: 'Fast church search, flexible fee overrides, and instant ID cards',
-    icon: <UserPlus className="h-6 w-6 text-[#7a440b]" />,
     route: '/delegates/create',
     routeLabel: 'Go to Register Delegate',
     highlights: [
@@ -52,7 +39,6 @@ const GUIDE_STEPS: GuideStep[] = [
   {
     title: 'Reviewing Online Pre-Registrations',
     subtitle: 'Verify GCash / Bank transaction references before approving',
-    icon: <ClipboardCheck className="h-6 w-6 text-[#7a440b]" />,
     route: '/pre-registrations',
     routeLabel: 'Open Pre-Registrations',
     highlights: [
@@ -65,7 +51,6 @@ const GUIDE_STEPS: GuideStep[] = [
   {
     title: 'Church Contributions Checklist',
     subtitle: 'Track all 143 NEMD churches with Receipt Numbers',
-    icon: <Building2 className="h-6 w-6 text-[#7a440b]" />,
     route: '/churches',
     routeLabel: 'Open Church Checklist',
     highlights: [
@@ -78,7 +63,6 @@ const GUIDE_STEPS: GuideStep[] = [
   {
     title: 'Expenses, Vouchers (Sukli) & Cash Flow',
     subtitle: 'Complete transparency for convention officers & Treasurer',
-    icon: <Wallet className="h-6 w-6 text-[#7a440b]" />,
     route: '/expenses',
     routeLabel: 'Open Expenses & Cash Flow',
     highlights: [
@@ -107,10 +91,17 @@ export const OnboardingGuideModal: React.FC<OnboardingGuideModalProps> = ({
   const [stepIdx, setStepIdx] = useState(0);
 
   useEffect(() => {
-    if (open) {
-      setStepIdx(0);
-    }
+    if (open) setStepIdx(0);
   }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onFinish();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onFinish]);
 
   if (!open) return null;
 
@@ -128,102 +119,74 @@ export const OnboardingGuideModal: React.FC<OnboardingGuideModalProps> = ({
       className="fixed inset-0 z-50 flex items-center justify-center bg-[#2d1b0a]/55 p-4 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
-      aria-label="SIDLAK 2026 System Guide"
+      aria-labelledby="guide-title"
     >
-      <div className="fi-card w-full max-w-xl overflow-hidden shadow-2xl">
-        {/* Top Accent */}
-        <div className="h-1.5 w-full bg-gradient-to-r from-[#8f4e0c] via-[#e59e1c] to-[#fef08a]" />
-
-        {/* Header */}
-        <div className="flex items-start justify-between gap-4 border-b border-amber-100 bg-[#fffdf7] px-6 py-4">
-          <div className="flex items-center gap-3">
-            <img
-              src="/nemd-logo.png"
-              alt="NEMD Alliance Youth"
-              className="h-10 w-10 shrink-0 rounded-full object-contain"
-            />
-            <div>
-              <p className="text-[11px] font-bold uppercase tracking-widest text-amber-800/75">
-                {isFirstTime ? 'Officer Welcome Tour' : 'Quick System Guide'} · Step{' '}
-                {stepIdx + 1} of {GUIDE_STEPS.length}
-              </p>
-              <h2 className="font-display text-lg font-extrabold text-[#5a3208]">
-                {stepIdx === 0 && userName ? `Welcome, ${userName}!` : step.title}
-              </h2>
-            </div>
+      <div className="fi-card flex max-h-[calc(100vh-2rem)] w-full max-w-lg flex-col overflow-hidden shadow-2xl">
+        <div className="flex items-center justify-between gap-4 px-7 pt-6">
+          <div className="flex items-center gap-1.5" role="tablist" aria-label="Guide steps">
+            {GUIDE_STEPS.map((item, idx) => (
+              <button
+                key={item.title}
+                type="button"
+                role="tab"
+                aria-selected={idx === stepIdx}
+                onClick={() => setStepIdx(idx)}
+                className={`h-1.5 rounded-full transition-all duration-300 ${
+                  idx === stepIdx
+                    ? 'w-7 bg-[#a85f0c]'
+                    : idx < stepIdx
+                      ? 'w-1.5 bg-amber-400'
+                      : 'w-1.5 bg-stone-300 hover:bg-amber-300'
+                }`}
+                aria-label={`Step ${idx + 1}: ${item.title}`}
+              />
+            ))}
           </div>
           <button
             type="button"
             onClick={onFinish}
-            className="rounded-lg p-1.5 text-stone-400 transition hover:bg-amber-100/70 hover:text-stone-700"
+            className="-mr-1.5 rounded-lg p-1.5 text-stone-400 transition hover:bg-amber-100/70 hover:text-stone-700"
             aria-label="Close guide"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        {/* Step Progress Pills */}
-        <div className="flex gap-1.5 bg-amber-50/40 px-6 py-2.5">
-          {GUIDE_STEPS.map((item, idx) => (
-            <button
-              key={item.title}
-              type="button"
-              onClick={() => setStepIdx(idx)}
-              className={`h-1.5 flex-1 rounded-full transition-all ${
-                idx === stepIdx
-                  ? 'bg-[#8f4e0c]'
-                  : idx < stepIdx
-                    ? 'bg-amber-400'
-                    : 'bg-stone-200 hover:bg-amber-200'
-              }`}
-              aria-label={`Jump to step ${idx + 1}: ${item.title}`}
-            />
-          ))}
-        </div>
+        <div key={stepIdx} className="page-enter min-h-0 flex-1 overflow-y-auto px-7 pb-2 pt-5">
+          <h2
+            id="guide-title"
+            className="font-display text-2xl font-extrabold leading-tight text-[#5a3208] text-balance"
+          >
+            {stepIdx === 0 && userName ? `Welcome, ${userName}` : step.title}
+          </h2>
+          <p className="mt-1.5 text-sm text-stone-500">{step.subtitle}</p>
 
-        {/* Body */}
-        <div className="space-y-4 px-6 py-5">
-          <div className="flex items-start gap-3.5">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-amber-200 bg-amber-50">
-              {step.icon}
-            </div>
-            <div>
-              <h3 className="text-base font-bold text-stone-900">{step.title}</h3>
-              <p className="text-xs font-medium text-stone-500">{step.subtitle}</p>
-            </div>
-          </div>
-
-          <ul className="space-y-2.5 rounded-xl border border-stone-100 bg-stone-50/60 p-4 text-sm text-stone-700">
+          <ul className="mt-5 divide-y divide-amber-100/80 border-y border-amber-100/80">
             {step.highlights.map((line) => (
-              <li key={line} className="flex items-start gap-2.5">
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
-                <span>{line}</span>
+              <li key={line} className="py-3 text-[15px] leading-relaxed text-stone-700">
+                {line}
               </li>
             ))}
           </ul>
 
-          <div className="flex flex-col justify-between gap-3 rounded-xl border border-amber-200/80 bg-amber-50/50 px-4 py-3 text-xs text-stone-600 sm:flex-row sm:items-center">
-            <span>
-              <strong className="text-amber-900">Tip:</strong> {step.tip}
-            </span>
-            <button
-              type="button"
-              onClick={handleGoToRoute}
-              className="shrink-0 font-semibold text-[#7a440b] underline-offset-2 hover:underline"
-            >
-              {step.routeLabel} →
-            </button>
-          </div>
+          <p className="mt-4 text-sm leading-relaxed text-stone-500">{step.tip}</p>
+          <button
+            type="button"
+            onClick={handleGoToRoute}
+            className="mt-2 inline-flex items-center gap-1 text-sm font-semibold text-[#7a440b] underline-offset-4 hover:underline"
+          >
+            {step.routeLabel}
+            <ArrowRight className="h-3.5 w-3.5" />
+          </button>
         </div>
 
-        {/* Footer */}
-        <div className="flex items-center justify-between gap-3 border-t border-stone-100 bg-stone-50/70 px-6 py-3.5">
+        <div className="flex items-center justify-between gap-3 px-7 pb-6 pt-5">
           <button
             type="button"
             onClick={onFinish}
-            className="text-xs font-semibold text-stone-500 hover:text-stone-800"
+            className="text-sm font-medium text-stone-500 hover:text-stone-800"
           >
-            {isFirstTime ? 'Skip Tour' : 'Close'}
+            {isFirstTime ? 'Skip tour' : 'Close'}
           </button>
 
           <div className="flex items-center gap-2">
@@ -231,29 +194,24 @@ export const OnboardingGuideModal: React.FC<OnboardingGuideModalProps> = ({
               <button
                 type="button"
                 onClick={() => setStepIdx((i) => Math.max(0, i - 1))}
-                className="fi-btn-secondary py-1.5 text-xs"
+                className="fi-btn-secondary py-2 text-sm"
               >
-                <ArrowLeft className="h-3.5 w-3.5" />
+                <ArrowLeft className="h-4 w-4" />
                 Back
               </button>
             )}
             {isLast ? (
-              <button
-                type="button"
-                onClick={onFinish}
-                className="fi-btn-primary py-1.5 text-xs"
-              >
-                <CheckCircle2 className="h-3.5 w-3.5" />
-                Got It, Let&apos;s Start
+              <button type="button" onClick={onFinish} className="fi-btn-primary py-2 text-sm">
+                Start working
               </button>
             ) : (
               <button
                 type="button"
                 onClick={() => setStepIdx((i) => Math.min(GUIDE_STEPS.length - 1, i + 1))}
-                className="fi-btn-primary py-1.5 text-xs"
+                className="fi-btn-primary py-2 text-sm"
               >
                 Next
-                <ArrowRight className="h-3.5 w-3.5" />
+                <ArrowRight className="h-4 w-4" />
               </button>
             )}
           </div>
