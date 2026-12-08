@@ -672,7 +672,7 @@ export const DelegatesPage: React.FC = () => {
         ) : (
           <>
             {/* Phones: one card per delegate */}
-            <ul className="divide-y divide-amber-200/50 md:hidden">
+            <ul className="divide-y divide-amber-200/50 min-[1400px]:hidden">
               {delegates.map((d) => {
                 const checked = selectedIds.includes(d.id);
                 const pdfBusy = downloadingIds.includes(d.id);
@@ -738,9 +738,18 @@ export const DelegatesPage: React.FC = () => {
               })}
             </ul>
 
-            {/* Tablet and up: compact one-line rows, sortable, sticky header */}
-            <div className="hidden overflow-x-auto md:block lg:overflow-visible">
-              <table className="min-w-full text-left text-sm">
+            {/* Wide screens: compact one-line rows, sortable, sticky header */}
+            <div className="hidden min-[1400px]:block">
+              <table className="w-full table-fixed text-left text-sm">
+                <colgroup>
+                  <col className="w-12" />
+                  <col className="w-[28%]" />
+                  <col className="w-16" />
+                  <col className="w-40" />
+                  <col />
+                  <col className="w-28" />
+                  <col className="w-36" />
+                </colgroup>
                 <thead className="sticky top-16 z-10 bg-white text-xs font-semibold text-stone-600 shadow-[0_1px_0_0_rgb(var(--c-amber-200)/0.6)]">
                   <tr>
                     <th className="w-10 rounded-tl-3xl px-4 py-3">
@@ -811,7 +820,7 @@ export const DelegatesPage: React.FC = () => {
                             aria-label={`Select ${formatFullName(d)}`}
                           />
                         </td>
-                        <td className="max-w-[18rem] px-3 py-2">
+                        <td className="overflow-hidden px-3 py-2">
                           <div className="flex items-baseline gap-2">
                             <span className="truncate font-semibold text-stone-900">{formatFullName(d)}</span>
                             {d.nickname && (
@@ -841,7 +850,7 @@ export const DelegatesPage: React.FC = () => {
                         <td className="whitespace-nowrap px-3 py-2">
                           <RoleBadge role={d.role} />
                         </td>
-                        <td className="max-w-[20rem] px-3 py-2">
+                        <td className="overflow-hidden px-3 py-2">
                           <div className="flex items-baseline gap-2">
                             <span className="truncate text-stone-800" title={d.church_name}>
                               {d.church_name}
