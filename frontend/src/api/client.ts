@@ -12,6 +12,7 @@ import type {
   Delegate,
   DelegateBatchPayload,
   DelegateBatchResponse,
+  DelegateListResponse,
   DelegateCreate,
   DelegateUpdate,
   EventSettings,
@@ -285,9 +286,11 @@ export const api = {
       church_id?: number | string;
       role?: string;
       is_pk?: boolean | string;
+      sort_by?: string;
+      order?: string;
       page?: number;
       page_size?: number;
-    }) => request<PaginatedResponse<Delegate>>(`/delegates${buildQuery(params)}`),
+    }) => request<DelegateListResponse>(`/delegates${buildQuery(params)}`),
 
     byIds: (ids: number[]) =>
       request<Delegate[]>(`/delegates/by-ids${buildQuery({ ids: ids.join(',') })}`),

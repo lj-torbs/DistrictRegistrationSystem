@@ -2,6 +2,9 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
   CreditCard,
   Download,
   FileSpreadsheet,
@@ -18,6 +21,7 @@ import type {
   Circuit,
   Delegate,
   DelegateRole,
+  DelegateSortKey,
   EventSettings,
   RegistrationType,
   Zone,
@@ -39,6 +43,48 @@ import {
   formatRoleLabel,
 } from '../utils/format';
 
+const RoleBadge: React.FC<{ role: DelegateRole }> = ({ role }) => {
+  if (role === 'delegate') {
+    return <span className="text-stone-700">{formatRoleLabel(role)}</span>;
+  }
+  const tone =
+    role === 'pastor'
+      ? 'bg-amber-100 text-amber-900 ring-amber-600/20'
+      : role === 'working committee'
+        ? 'bg-sky-100 text-sky-900 ring-sky-600/20'
+        : 'bg-stone-100 text-stone-700 ring-stone-500/20';
+  return (
+    <span
+      className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ring-inset ${tone}`}
+    >
+      {formatRoleLabel(role)}
+    </span>
+  );
+};
+
+const FeeCell: React.FC<{ d: Delegate }> = ({ d }) => {
+  const free = !d.amount_paid;
+  return (
+    <span className="inline-flex items-baseline justify-end gap-1.5 tabular-nums">
+      {free ? (
+        <span
+          className="rounded-full bg-rose-50 px-2 py-0.5 text-xs font-semibold text-rose-700 ring-1 ring-inset ring-rose-600/20"
+          title={d.fee_note || 'No fee recorded'}
+        >
+          No fee{d.fee_note ? ` · ${d.fee_note}` : ''}
+        </span>
+      ) : (
+        <span className="font-medium text-stone-900" title={d.fee_note || undefined}>
+          {formatCurrency(d.amount_paid)}
+        </span>
+      )}
+      {d.registration_type === 'pre_registration' && (
+        <span className="text-[11px] text-stone-500">pre-reg</span>
+      )}
+    </span>
+  );
+};
+
 export const DelegatesPage: React.FC = () => {
   const toast = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -53,6 +99,20 @@ export const DelegatesPage: React.FC = () => {
   const [isPk, setIsPk] = useState(searchParams.get('is_pk') || '');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
+
+  // Sorting runs on the server so it applies to every page, not just the one on screen
+  const [sortBy, setSortBy] = useState<DelegateSortKey>('newest');
+  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
+  const [summary, setSummary] = useState<{ pastors: number; pk: number; no_fee: number } | null>(null);
+  const toggleSort = (key: DelegateSortKey) => {
+    if (sortBy === key) {
+      setSortOrder((o) => (o === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortBy(key);
+      setSortOrder('asc');
+    }
+    setPage(1);
+  };
 
   // Filter dropdown options
   const [zones, setZones] = useState<Zone[]>([]);
@@ -154,17 +214,20 @@ export const DelegatesPage: React.FC = () => {
         church_id: churchId || undefined,
         role: role || undefined,
         is_pk: isPk === '' ? undefined : isPk === 'true',
+        sort_by: sortBy,
+        order: sortOrder,
         page,
         page_size: pageSize,
       });
       setDelegates(res.items);
       setTotal(res.total);
+      setSummary(res.summary ?? null);
     } catch {
       toast.error('Failed to load delegates');
     } finally {
       setLoading(false);
     }
-  }, [debouncedSearch, zoneId, circuitId, churchId, role, isPk, page, pageSize, toast]);
+  }, [debouncedSearch, zoneId, circuitId, churchId, role, isPk, sortBy, sortOrder, page, pageSize, toast]);
 
   useEffect(() => {
     fetchDelegates();
@@ -374,14 +437,25 @@ export const DelegatesPage: React.FC = () => {
   return (
     <div className="space-y-5">
       {/* Header */}
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div>
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+        <div className="min-w-0">
           <h1 className="font-display text-2xl font-bold tracking-wide text-amber-950 sm:text-3xl">Delegates</h1>
-          <p className="mt-1 text-sm text-slate-500">
-            Manage registered NEMD delegates, generate A7 PDF ID cards, and export records.
+          <p className="mt-1 text-sm tabular-nums text-stone-600" aria-live="polite">
+            <strong className="font-semibold text-stone-900">{total}</strong>{' '}
+            {hasFilters ? `delegate${total === 1 ? '' : 's'} match` : `delegate${total === 1 ? '' : 's'}`}
+            {summary && (
+              <>
+                {' · '}
+                {summary.pastors} pastor{summary.pastors === 1 ? '' : 's'}
+                {' · '}
+                {summary.pk} PK
+                {' · '}
+                {summary.no_fee} with no fee
+              </>
+            )}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={handleExportXlsx}
@@ -398,10 +472,10 @@ export const DelegatesPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Filters Card */}
-      <div className="fi-card p-4">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">
-          <div className="relative sm:col-span-2 lg:col-span-2">
+      {/* Filters: one row; circuit appears only once a zone is chosen */}
+      <div className="space-y-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-12">
+          <div className="relative sm:col-span-2 lg:col-span-4">
             <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
             <input
               type="text"
@@ -409,81 +483,92 @@ export const DelegatesPage: React.FC = () => {
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search name, nickname, church..."
               className="fi-input pl-9"
+              aria-label="Search delegates"
             />
           </div>
 
-          <CustomSelect
-            value={zoneId}
-            onChange={(val) => {
-              setZoneId(val);
-              setCircuitId('');
-              setChurchId('');
-              setPage(1);
-            }}
-            options={[
-              { value: '', label: 'All Zones' },
-              ...zones.map((z) => ({ value: String(z.id), label: z.zone_name })),
-            ]}
-            ariaLabel="Filter by Zone"
-          />
+          <div className={zoneId ? 'lg:col-span-2' : 'lg:col-span-3'}>
+            <CustomSelect
+              value={zoneId}
+              onChange={(val) => {
+                setZoneId(val);
+                setCircuitId('');
+                setChurchId('');
+                setPage(1);
+              }}
+              options={[
+                { value: '', label: 'All Zones' },
+                ...zones.map((z) => ({ value: String(z.id), label: z.zone_name })),
+              ]}
+              ariaLabel="Filter by Zone"
+            />
+          </div>
 
-          <CustomSelect
-            value={circuitId}
-            onChange={(val) => {
-              setCircuitId(val);
-              setChurchId('');
-              setPage(1);
-            }}
-            options={[
-              { value: '', label: 'All Circuits' },
-              ...circuits.map((c) => ({
-                value: String(c.id),
-                label: c.circuit_name,
-              })),
-            ]}
-            menuMinWidth={240}
-            ariaLabel="Filter by Circuit"
-          />
+          {zoneId && (
+            <div className="lg:col-span-2">
+              <CustomSelect
+                value={circuitId}
+                onChange={(val) => {
+                  setCircuitId(val);
+                  setChurchId('');
+                  setPage(1);
+                }}
+                options={[
+                  { value: '', label: 'All Circuits' },
+                  ...circuits.map((c) => ({
+                    value: String(c.id),
+                    label: c.circuit_name,
+                  })),
+                ]}
+                menuMinWidth={240}
+                ariaLabel="Filter by Circuit"
+              />
+            </div>
+          )}
 
-          <CustomSelect
-            value={churchId}
-            onChange={(val) => {
-              setChurchId(val);
-              setPage(1);
-            }}
-            searchable
-            menuMinWidth={280}
-            options={[
-              { value: '', label: 'All Churches' },
-              ...churches.map((ch) => ({
-                value: String(ch.id),
-                label: ch.church_name,
-                sublabel: `${ch.zone_name} · ${ch.circuit_name}`,
-              })),
-            ]}
-            ariaLabel="Filter by Church"
-          />
+          <div className={zoneId ? 'lg:col-span-2' : 'lg:col-span-3'}>
+            <CustomSelect
+              value={churchId}
+              onChange={(val) => {
+                setChurchId(val);
+                setPage(1);
+              }}
+              searchable
+              menuMinWidth={280}
+              options={[
+                { value: '', label: 'All Churches' },
+                ...churches.map((ch) => ({
+                  value: String(ch.id),
+                  label: ch.church_name,
+                  sublabel: `${ch.zone_name} · ${ch.circuit_name}`,
+                })),
+              ]}
+              ariaLabel="Filter by Church"
+            />
+          </div>
 
-          <CustomSelect
-            value={role}
-            onChange={(val) => {
-              setRole(val);
-              setPage(1);
-            }}
-            options={[
-              { value: '', label: 'All Roles' },
-              ...DELEGATE_ROLES.map((r) => ({ value: r.value, label: r.label })),
-            ]}
-            ariaLabel="Filter by Role"
-          />
+          <div className="lg:col-span-2">
+            <CustomSelect
+              value={role}
+              onChange={(val) => {
+                setRole(val);
+                setPage(1);
+              }}
+              options={[
+                { value: '', label: 'All Roles' },
+                ...DELEGATE_ROLES.map((r) => ({ value: r.value, label: r.label })),
+              ]}
+              ariaLabel="Filter by Role"
+            />
+          </div>
         </div>
 
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <span className="text-xs font-medium text-slate-500">Pastor&apos;s Kid:</span>
+            <span className="text-xs font-medium text-stone-600">Pastor&apos;s Kid</span>
             {[
               { value: '', label: 'All' },
-              { value: 'true', label: 'PK Only' },
+              { value: 'true', label: 'PK only' },
               { value: 'false', label: 'Non-PK' },
             ].map((opt) => (
               <button
@@ -493,10 +578,11 @@ export const DelegatesPage: React.FC = () => {
                   setIsPk(opt.value);
                   setPage(1);
                 }}
-                className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+                aria-pressed={isPk === opt.value}
+                className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
                   isPk === opt.value
-                    ? 'bg-amber-100 text-amber-900 ring-1 ring-inset ring-amber-600/20'
-                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
+                    ? 'bg-amber-100 text-amber-900 ring-1 ring-inset ring-amber-600/25'
+                    : 'bg-stone-100 text-stone-600 hover:bg-stone-200/70'
                 }`}
               >
                 {opt.label}
@@ -511,7 +597,7 @@ export const DelegatesPage: React.FC = () => {
               className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-700 hover:text-amber-800"
             >
               <RotateCcw className="h-3.5 w-3.5" />
-              Reset Filters
+              Reset filters
             </button>
           )}
         </div>
@@ -557,8 +643,8 @@ export const DelegatesPage: React.FC = () => {
         </div>
       )}
 
-      {/* Table Card */}
-      <div className="fi-card overflow-hidden">
+      {/* Delegates list */}
+      <div className="fi-card">
         {loading ? (
           <Spinner label="Loading delegates..." />
         ) : delegates.length === 0 ? (
@@ -585,11 +671,79 @@ export const DelegatesPage: React.FC = () => {
           />
         ) : (
           <>
-            <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-stone-200/80 text-left text-sm">
-                <thead className="bg-stone-50/70 text-[11px] font-semibold uppercase tracking-wider text-stone-500">
+            {/* Phones: one card per delegate */}
+            <ul className="divide-y divide-amber-200/50 md:hidden">
+              {delegates.map((d) => {
+                const checked = selectedIds.includes(d.id);
+                const pdfBusy = downloadingIds.includes(d.id);
+                return (
+                  <li key={d.id} className={`flex gap-3 px-4 py-3.5 ${checked ? 'bg-amber-50/50' : ''}`}>
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggleSelectOne(d.id)}
+                      className="mt-1 h-4 w-4 shrink-0 rounded border-stone-300 text-amber-600 focus:ring-amber-500"
+                      aria-label={`Select ${formatFullName(d)}`}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <span className="font-semibold text-stone-900">{formatFullName(d)}</span>
+                        {d.nickname && <span className="text-sm text-stone-500">&ldquo;{d.nickname}&rdquo;</span>}
+                      </div>
+                      <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-stone-600">
+                        <span className="tabular-nums">{d.age} yrs</span>
+                        <RoleBadge role={d.role} />
+                        {d.is_pk && <span className="text-xs font-semibold text-amber-700">PK</span>}
+                      </div>
+                      <p className="mt-1 text-sm text-stone-700">{d.church_name}</p>
+                      <p className="text-xs text-stone-500">
+                        {d.zone_name} · {d.circuit_name}
+                      </p>
+                      {d.concerns && d.concerns !== 'NA' && (
+                        <p className="mt-1 text-xs text-stone-500">Concerns: {d.concerns}</p>
+                      )}
+                      <div className="mt-2 flex items-center justify-between gap-2">
+                        <FeeCell d={d} />
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => handleSingleIdCard(d)}
+                            disabled={pdfBusy}
+                            className="fi-btn-secondary px-2.5 py-1.5 text-xs"
+                          >
+                            <Download className="h-3.5 w-3.5" />
+                            {pdfBusy ? '...' : 'ID card'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(d)}
+                            aria-label={`Edit ${formatFullName(d)}`}
+                            className="rounded-lg p-2 text-stone-500 hover:bg-stone-100"
+                          >
+                            <Pencil className="h-4 w-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget(d)}
+                            aria-label={`Delete ${formatFullName(d)}`}
+                            className="rounded-lg p-2 text-stone-500 hover:bg-rose-50 hover:text-rose-600"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+
+            {/* Tablet and up: compact one-line rows, sortable, sticky header */}
+            <div className="hidden overflow-x-auto md:block lg:overflow-visible">
+              <table className="min-w-full text-left text-sm">
+                <thead className="sticky top-16 z-10 bg-white text-xs font-semibold text-stone-600 shadow-[0_1px_0_0_rgb(var(--c-amber-200)/0.6)]">
                   <tr>
-                    <th className="w-10 px-4 py-3">
+                    <th className="w-10 rounded-tl-3xl px-4 py-3">
                       <input
                         type="checkbox"
                         checked={allVisibleSelected}
@@ -598,27 +752,57 @@ export const DelegatesPage: React.FC = () => {
                         aria-label="Select all delegates on page"
                       />
                     </th>
-                    <th className="px-4 py-3">Delegate</th>
-                    <th className="px-4 py-3">Age</th>
-                    <th className="px-4 py-3">Role</th>
-                    <th className="px-4 py-3 text-center">PK</th>
-                    <th className="px-4 py-3">Church &amp; District</th>
-                    <th className="px-4 py-3 text-right">Fee</th>
-                    <th className="px-4 py-3 text-right">Actions</th>
+                    {(
+                      [
+                        ['name', 'Delegate', 'text-left'],
+                        ['age', 'Age', 'text-left'],
+                        ['role', 'Role', 'text-left'],
+                        ['church', 'Church', 'text-left'],
+                        ['fee', 'Fee', 'text-right'],
+                      ] as [DelegateSortKey, string, string][]
+                    ).map(([key, label, align]) => (
+                      <th
+                        key={key}
+                        className={`px-3 py-3 ${align}`}
+                        aria-sort={
+                          sortBy === key ? (sortOrder === 'asc' ? 'ascending' : 'descending') : 'none'
+                        }
+                      >
+                        <button
+                          type="button"
+                          onClick={() => toggleSort(key)}
+                          className={`inline-flex items-center gap-1 rounded font-semibold transition hover:text-amber-800 ${
+                            sortBy === key ? 'text-amber-900' : ''
+                          }`}
+                        >
+                          {label}
+                          {sortBy === key ? (
+                            sortOrder === 'asc' ? (
+                              <ArrowUp className="h-3.5 w-3.5" />
+                            ) : (
+                              <ArrowDown className="h-3.5 w-3.5" />
+                            )
+                          ) : (
+                            <ArrowUpDown className="h-3.5 w-3.5 opacity-40" />
+                          )}
+                        </button>
+                      </th>
+                    ))}
+                    <th className="rounded-tr-3xl px-4 py-3 text-right">
+                      <span className="sr-only">Actions</span>
+                    </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-stone-100 bg-white">
+                <tbody className="divide-y divide-amber-200/40">
                   {delegates.map((d) => {
                     const checked = selectedIds.includes(d.id);
                     const pdfBusy = downloadingIds.includes(d.id);
                     return (
                       <tr
                         key={d.id}
-                        className={`transition hover:bg-amber-50/30 ${
-                          checked ? 'bg-amber-50/50' : ''
-                        }`}
+                        className={`transition hover:bg-amber-50/40 ${checked ? 'bg-amber-50/60' : ''}`}
                       >
-                        <td className="px-4 py-3">
+                        <td className="px-4 py-2">
                           <input
                             type="checkbox"
                             checked={checked}
@@ -627,90 +811,70 @@ export const DelegatesPage: React.FC = () => {
                             aria-label={`Select ${formatFullName(d)}`}
                           />
                         </td>
-                        <td className="px-4 py-3">
-                          <div className="font-medium text-stone-900">
-                            {formatFullName(d)}
+                        <td className="max-w-[18rem] px-3 py-2">
+                          <div className="flex items-baseline gap-2">
+                            <span className="truncate font-semibold text-stone-900">{formatFullName(d)}</span>
+                            {d.nickname && (
+                              <span className="shrink-0 text-xs text-stone-500">&ldquo;{d.nickname}&rdquo;</span>
+                            )}
+                            {d.is_pk && (
+                              <span
+                                className="shrink-0 rounded bg-amber-100 px-1.5 text-[11px] font-bold text-amber-900"
+                                title="Pastor's kid"
+                              >
+                                PK
+                              </span>
+                            )}
+                            {d.concerns && d.concerns !== 'NA' && (
+                              <span
+                                className="shrink-0 cursor-help text-xs font-semibold text-rose-700"
+                                title={`Concerns: ${d.concerns}`}
+                              >
+                                !
+                              </span>
+                            )}
                           </div>
-                          {(d.nickname || (d.concerns && d.concerns !== 'NA')) && (
-                            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-stone-500">
-                              {d.nickname && <span>&ldquo;{d.nickname}&rdquo;</span>}
-                              {d.concerns && d.concerns !== 'NA' && (
-                                <span
-                                  className="max-w-[240px] truncate text-stone-400"
-                                  title={d.concerns}
-                                >
-                                  {d.nickname ? '· ' : ''}
-                                  {d.concerns}
-                                </span>
-                              )}
-                            </div>
-                          )}
                         </td>
-                        <td className="whitespace-nowrap px-4 py-3">
-                          <span className="font-medium tabular-nums text-stone-900">
-                            {d.age}
-                          </span>
-                          <span className="ml-2 text-xs text-stone-400">
-                            {d.age_category}
-                          </span>
+                        <td className="whitespace-nowrap px-3 py-2 tabular-nums text-stone-900" title={d.age_category}>
+                          {d.age}
                         </td>
-                        <td className="whitespace-nowrap px-4 py-3 text-stone-700">
-                          {formatRoleLabel(d.role)}
+                        <td className="whitespace-nowrap px-3 py-2">
+                          <RoleBadge role={d.role} />
                         </td>
-                        <td className="whitespace-nowrap px-4 py-3 text-center">
-                          {d.is_pk ? (
-                            <span className="text-xs font-semibold text-amber-700">
-                              Yes
+                        <td className="max-w-[20rem] px-3 py-2">
+                          <div className="flex items-baseline gap-2">
+                            <span className="truncate text-stone-800" title={d.church_name}>
+                              {d.church_name}
                             </span>
-                          ) : (
-                            <span className="text-stone-300">—</span>
-                          )}
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="font-medium text-stone-800">
-                            {d.church_name}
-                          </div>
-                          <div className="mt-0.5 text-xs text-stone-500">
-                            <span className="font-medium text-stone-600">
+                            <span
+                              className="shrink-0 text-xs text-stone-500"
+                              title={`${d.zone_name} · ${d.circuit_name}`}
+                            >
                               {d.zone_name}
                             </span>
-                            <span className="mx-1.5 text-stone-300">·</span>
-                            <span>{d.circuit_name}</span>
                           </div>
                         </td>
-                        <td className="whitespace-nowrap px-4 py-3 text-right">
-                          <div className="font-medium tabular-nums text-stone-800">
-                            {formatCurrency(d.amount_paid)}
-                          </div>
-                          <div className="mt-0.5 text-[11px] text-stone-400">
-                            {d.registration_type === 'pre_registration' ? 'Pre-Reg' : 'On-Site'}
-                          </div>
-                          {d.fee_note && (
-                            <div
-                              className="mt-0.5 ml-auto max-w-[160px] truncate text-[11px] font-medium text-amber-800"
-                              title={d.fee_note}
-                            >
-                              {d.fee_note}
-                            </div>
-                          )}
+                        <td className="whitespace-nowrap px-3 py-2 text-right">
+                          <FeeCell d={d} />
                         </td>
-                        <td className="whitespace-nowrap px-4 py-3 text-right">
-                          <div className="inline-flex items-center justify-end gap-1">
+                        <td className="whitespace-nowrap px-4 py-2 text-right">
+                          <div className="inline-flex items-center justify-end gap-0.5">
                             <button
                               type="button"
                               onClick={() => handleSingleIdCard(d)}
                               disabled={pdfBusy}
-                              title="Download PDF ID Card"
-                              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs font-medium text-stone-700 transition hover:border-amber-300 hover:bg-amber-50/70 hover:text-amber-900 disabled:opacity-50"
+                              title="Download PDF ID card"
+                              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-semibold text-amber-900 transition hover:bg-amber-100/70 disabled:opacity-50"
                             >
-                              <Download className="h-3.5 w-3.5 text-stone-400" />
-                              {pdfBusy ? '...' : 'ID'}
+                              <Download className="h-3.5 w-3.5" />
+                              {pdfBusy ? '...' : 'ID card'}
                             </button>
                             <button
                               type="button"
                               onClick={() => openEditModal(d)}
                               title="Edit delegate"
-                              className="rounded-lg p-1.5 text-stone-400 transition hover:bg-stone-100 hover:text-stone-700"
+                              aria-label={`Edit ${formatFullName(d)}`}
+                              className="rounded-lg p-1.5 text-stone-500 transition hover:bg-stone-100 hover:text-stone-800"
                             >
                               <Pencil className="h-4 w-4" />
                             </button>
@@ -718,7 +882,8 @@ export const DelegatesPage: React.FC = () => {
                               type="button"
                               onClick={() => setDeleteTarget(d)}
                               title="Delete delegate"
-                              className="rounded-lg p-1.5 text-stone-400 transition hover:bg-rose-50 hover:text-rose-600"
+                              aria-label={`Delete ${formatFullName(d)}`}
+                              className="rounded-lg p-1.5 text-stone-500 transition hover:bg-rose-50 hover:text-rose-600"
                             >
                               <Trash2 className="h-4 w-4" />
                             </button>

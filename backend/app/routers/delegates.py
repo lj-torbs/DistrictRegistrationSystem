@@ -15,6 +15,7 @@ from app.schemas import (
     DelegateBatchResponse,
     DelegateCreate,
     DelegateListResponse,
+    DelegateListSummary,
     DelegateOut,
     DelegateUpdate,
     delegate_to_out,
@@ -56,6 +57,8 @@ def list_delegates(
     church_id: int | None = Query(default=None),
     role: str | None = Query(default=None),
     is_pk: bool | None = Query(default=None),
+    sort_by: str = Query(default="newest", pattern="^(newest|name|age|role|church|fee)$"),
+    order: str = Query(default="", pattern="^(asc|desc)?$"),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=25, ge=1, le=200),
     db: Session = Depends(get_db),
@@ -117,15 +120,39 @@ def list_delegates(
         count_stmt = count_stmt.where(*filters)
 
     total = db.scalar(count_stmt) or 0
-    items = db.scalars(
-        stmt.order_by(Delegate.id.desc()).offset((page - 1) * page_size).limit(page_size)
-    ).all()
+
+    church_name_sq = (
+        select(Church.church_name).where(Church.id == Delegate.church_id).scalar_subquery()
+    )
+    sort_columns = {
+        "newest": [Delegate.id],
+        "name": [func.lower(Delegate.last_name), func.lower(Delegate.first_name), Delegate.id],
+        "age": [Delegate.age, Delegate.id],
+        "role": [func.lower(Delegate.role), func.lower(Delegate.last_name), Delegate.id],
+        "church": [func.lower(church_name_sq), func.lower(Delegate.last_name), Delegate.id],
+        "fee": [func.coalesce(Delegate.amount_paid, 0), Delegate.id],
+    }
+    default_order = "desc" if sort_by == "newest" else "asc"
+    descending = (order or default_order) == "desc"
+    order_by = [c.desc() if descending else c.asc() for c in sort_columns[sort_by]]
+    items = db.scalars(stmt.order_by(*order_by).offset((page - 1) * page_size).limit(page_size)).all()
+
+    def _count(*extra) -> int:
+        q = count_stmt.where(*extra) if extra else count_stmt
+        return db.scalar(q) or 0
+
+    summary = DelegateListSummary(
+        pastors=_count(func.lower(Delegate.role) == "pastor"),
+        pk=_count(Delegate.is_pk.is_(True)),
+        no_fee=_count(func.coalesce(Delegate.amount_paid, 0) == 0),
+    )
 
     return DelegateListResponse(
         items=[delegate_to_out(d) for d in items],
         total=total,
         page=page,
         page_size=page_size,
+        summary=summary,
     )
 
 

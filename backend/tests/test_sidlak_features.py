@@ -1455,5 +1455,28 @@ class TestOfficerManagementAndRBAC(SidlakApiTestCase):
             self.assertEqual(resp.status_code, 200, f"GET {path} failed: {resp.text}")
 
 
+class TestDelegateListSortAndSummary(SidlakApiTestCase):
+    def test_sort_and_summary_cover_all_filtered_rows(self) -> None:
+        self._create_delegate(first_name="Zed", last_name="Alpha", age=40, role="pastor", amount_paid=750.0)
+        self._create_delegate(first_name="Amy", last_name="Zulu", age=12, amount_paid=0.0)
+        self._create_delegate(first_name="Bob", last_name="Mike", age=25, amount_paid=750.0)
+
+        resp = self.client.get(
+            "/api/delegates?sort_by=age&order=asc&page_size=2", headers=self.officer_headers
+        )
+        self.assertEqual(resp.status_code, 200, resp.text)
+        data = resp.json()
+        self.assertEqual([d["age"] for d in data["items"]], [12, 25])
+        self.assertEqual(data["total"], 3)
+        self.assertEqual(data["summary"], {"pastors": 1, "pk": 0, "no_fee": 1})
+
+        by_name = self.client.get("/api/delegates?sort_by=name", headers=self.officer_headers).json()
+        self.assertEqual([d["last_name"] for d in by_name["items"]], ["Alpha", "Mike", "Zulu"])
+
+        bad = self.client.get("/api/delegates?sort_by=password", headers=self.officer_headers)
+        self.assertEqual(bad.status_code, 422)
+
+
 if __name__ == "__main__":
     unittest.main()
+

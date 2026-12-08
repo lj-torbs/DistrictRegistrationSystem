@@ -568,11 +568,20 @@ class DelegateOut(BaseModel):
     created_at: datetime
 
 
+class DelegateListSummary(BaseModel):
+    """Counts over every delegate matching the current filters (not just the current page)."""
+
+    pastors: int = 0
+    pk: int = 0
+    no_fee: int = 0
+
+
 class DelegateListResponse(BaseModel):
     items: list[DelegateOut]
     total: int
     page: int
     page_size: int
+    summary: DelegateListSummary = DelegateListSummary()
 
 
 class DelegateBatchResponse(BaseModel):

@@ -277,6 +277,13 @@ export interface PaginatedResponse<T> {
   page_size: number;
 }
 
+export type DelegateSortKey = 'newest' | 'name' | 'age' | 'role' | 'church' | 'fee';
+
+export interface DelegateListResponse extends PaginatedResponse<Delegate> {
+  /** Counts over every delegate matching the filters, not only the current page. */
+  summary?: { pastors: number; pk: number; no_fee: number };
+}
+
 export interface ZoneSummaryItem {
   zone_id: number;
   zone_name: string;
