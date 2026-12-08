@@ -1,11 +1,41 @@
+import colors from 'tailwindcss/colors';
+import plugin from 'tailwindcss/plugin';
+
+// Palettes that flip in dark mode. Every shade is a CSS variable: light values are
+// Tailwind's defaults, dark values mirror the scale (50 <-> 950, 100 <-> 900, ...).
+const FLIP = ['stone', 'slate', 'amber', 'emerald', 'rose', 'sky', 'blue', 'violet', 'yellow', 'teal', 'purple'];
+const STEPS = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950];
+const toRgb = (hex) => {
+  const h = hex.replace('#', '');
+  return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)).join(' ');
+};
+const flipColors = Object.fromEntries(
+  FLIP.map((name) => [
+    name,
+    Object.fromEntries(STEPS.map((s) => [s, `rgb(var(--c-${name}-${s}) / <alpha-value>)`])),
+  ]),
+);
+const themeVars = plugin(({ addBase }) => {
+  const light = {};
+  const dark = {};
+  for (const name of FLIP) {
+    STEPS.forEach((s, i) => {
+      light[`--c-${name}-${s}`] = toRgb(colors[name][s]);
+      dark[`--c-${name}-${s}`] = toRgb(colors[name][STEPS[STEPS.length - 1 - i]]);
+    });
+  }
+  addBase({ ':root': light, '.dark': dark });
+});
+
 /** @type {import('tailwindcss').Config} */
 export default {
+  darkMode: 'class',
   content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
   theme: {
     extend: {
       fontFamily: {
         sans: [
-          'Inter',
+          'Source Sans 3',
           'ui-sans-serif',
           'system-ui',
           '-apple-system',
@@ -17,6 +47,7 @@ export default {
         display: ['Cinzel', 'Georgia', 'Cambria', 'Times New Roman', 'serif'],
       },
       colors: {
+        ...flipColors,
         brand: {
           50: '#fffdf5',
           100: '#fef6dc',
@@ -46,5 +77,5 @@ export default {
       },
     },
   },
-  plugins: [],
+  plugins: [themeVars],
 };

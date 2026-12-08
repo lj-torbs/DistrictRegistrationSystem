@@ -4,22 +4,48 @@
 
 @layer base {
   html {
-    font-family: 'Inter', ui-sans-serif, system-ui, sans-serif;
+    font-family: 'Source Sans 3', ui-sans-serif, system-ui, sans-serif;
   }
 
   body {
     color: #2d1b0a;
     background-color: #fffbf0;
-    background-image:
-      radial-gradient(ellipse 68% 48% at 96% 0%, rgba(250, 204, 21, 0.22), transparent 68%),
-      radial-gradient(ellipse 52% 42% at 6% 100%, rgba(217, 130, 24, 0.1), transparent 65%);
-    background-attachment: fixed;
+    accent-color: #b5670d;
+    caret-color: #b5670d;
+  }
+
+  ::selection {
+    background: #fbd574;
+    color: #3b2108;
+  }
+
+  :focus-visible {
+    outline: 2px solid #c47812;
+    outline-offset: 2px;
+  }
+
+  table {
+    font-variant-numeric: tabular-nums;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
   }
 }
 
 @layer components {
   .fi-card {
-    @apply rounded-2xl border border-amber-200/75 bg-white/95 shadow-card backdrop-blur-[2px];
+    @apply rounded-3xl border border-amber-100/70 bg-white shadow-card;
+  }
+
+  /* Open region: no box, content sits directly on the page */
+  .fi-flat {
+    @apply rounded-3xl;
   }
 
   .fi-input {
@@ -43,7 +69,7 @@
   }
 
   .fi-btn-primary {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-[#b5670d] via-[#d38415] to-[#e49d1e] px-4 py-2 text-sm font-semibold text-white shadow-sm shadow-amber-900/15 transition hover:from-[#9d570a] hover:via-[#bf7510] hover:to-[#d38e15] hover:shadow-md focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-[#a85f0c] px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-[#8f4e0a] focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .fi-btn-secondary {
@@ -79,4 +105,210 @@
 }
 ::-webkit-scrollbar-thumb:hover {
   background: #c79a4b;
+}
+
+/* ------------------------------------------------------------------ */
+/* Motion: one shared ease, a single load-in per page                  */
+/* ------------------------------------------------------------------ */
+:root {
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+    filter: blur(5px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: blur(0);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes slide-in-left {
+  from {
+    opacity: 0;
+    transform: translateX(-12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Page sections cascade in; rows of the first screenful follow */
+.page-enter > div > * {
+  animation: rise-in 0.7s var(--ease-out) both;
+}
+.page-enter > div > *:nth-child(1) { animation-delay: 0ms; }
+.page-enter > div > *:nth-child(2) { animation-delay: 70ms; }
+.page-enter > div > *:nth-child(3) { animation-delay: 140ms; }
+.page-enter > div > *:nth-child(4) { animation-delay: 210ms; }
+.page-enter > div > *:nth-child(5) { animation-delay: 280ms; }
+.page-enter > div > *:nth-child(n + 6) { animation-delay: 350ms; }
+
+.page-enter tbody tr:nth-child(-n + 14) {
+  animation: fade-in 0.5s var(--ease-out) both;
+  animation-delay: calc(260ms + var(--row, 0) * 25ms);
+}
+.page-enter tbody tr:nth-child(1) { --row: 0; }
+.page-enter tbody tr:nth-child(2) { --row: 1; }
+.page-enter tbody tr:nth-child(3) { --row: 2; }
+.page-enter tbody tr:nth-child(4) { --row: 3; }
+.page-enter tbody tr:nth-child(5) { --row: 4; }
+.page-enter tbody tr:nth-child(6) { --row: 5; }
+.page-enter tbody tr:nth-child(7) { --row: 6; }
+.page-enter tbody tr:nth-child(8) { --row: 7; }
+.page-enter tbody tr:nth-child(9) { --row: 8; }
+.page-enter tbody tr:nth-child(10) { --row: 9; }
+.page-enter tbody tr:nth-child(11) { --row: 10; }
+.page-enter tbody tr:nth-child(12) { --row: 11; }
+.page-enter tbody tr:nth-child(13) { --row: 12; }
+.page-enter tbody tr:nth-child(14) { --row: 13; }
+
+.app-sidebar {
+  animation: slide-in-left 0.6s var(--ease-out) both;
+}
+.app-topbar {
+  animation: fade-in 0.5s var(--ease-out) both;
+}
+
+/* Dialogs and toasts */
+[role='dialog'] {
+  animation: pop-in 0.35s var(--ease-out) both;
+}
+
+/* Interactions respond physically */
+button:not(:disabled),
+a.fi-btn-primary,
+a.fi-btn-secondary {
+  transition-property: background-color, border-color, color, box-shadow, transform, opacity;
+  transition-duration: 180ms;
+  transition-timing-function: var(--ease-out);
+}
+button:not(:disabled):active,
+a.fi-btn-primary:active,
+a.fi-btn-secondary:active {
+  transform: scale(0.97);
+}
+
+/* Theme switch cross-fades colours instead of snapping */
+html.theme-changing,
+html.theme-changing *,
+html.theme-changing *::before,
+html.theme-changing *::after {
+  transition: background-color 350ms var(--ease-out), border-color 350ms var(--ease-out),
+    color 350ms var(--ease-out), fill 350ms var(--ease-out) !important;
+}
+
+/* ------------------------------------------------------------------ */
+/* Dark mode: palettes flip via CSS variables (tailwind.config.js);    */
+/* white surfaces and brand hex values are mapped here.                */
+/* ------------------------------------------------------------------ */
+.dark {
+  color-scheme: dark;
+}
+.dark body {
+  color: #f3e6d0;
+  background-color: #17100a;
+}
+.dark ::selection {
+  background: #7a440b;
+  color: #fff4dc;
+}
+.dark ::-webkit-scrollbar-thumb {
+  background: #5a4128;
+}
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: #7d5b36;
+}
+.dark .bg-white,
+.dark .bg-\[\#fffdf7\] {
+  background-color: #241a10;
+}
+.dark .bg-white\/20,
+.dark .bg-white\/70,
+.dark .bg-white\/80,
+.dark .bg-white\/85,
+.dark .bg-white\/90,
+.dark .bg-white\/95 {
+  background-color: rgb(36 26 16 / 0.88);
+}
+.dark .text-\[\#5a3208\],
+.dark .text-\[\#4f2c09\],
+.dark .text-\[\#2d1b0a\] {
+  color: #f6dba8;
+}
+.dark .text-\[\#7a440b\] {
+  color: #f0b865;
+}
+.dark .fi-card {
+  background-color: #241a10;
+  border-color: rgb(245 190 61 / 0.12);
+  box-shadow: 0 18px 40px -24px rgb(0 0 0 / 0.7);
+}
+.dark .fi-input {
+  background-color: #1d140b;
+  border-color: rgb(245 190 61 / 0.2);
+  color: #f3e6d0;
+}
+.dark .fi-btn-secondary {
+  background-color: #2c2014;
+  border-color: rgb(245 190 61 / 0.22);
+  color: #f3e6d0;
+}
+.dark .fi-btn-secondary:hover {
+  background-color: #38281a;
+  color: #fff4dc;
+}
+/* Solid action buttons keep their saturated fill and white label */
+.dark .bg-rose-600,
+.dark .bg-rose-500 {
+  background-color: #e11d48;
+}
+.dark .bg-emerald-600,
+.dark .bg-emerald-500 {
+  background-color: #059669;
+}
+.dark .bg-blue-600 {
+  background-color: #2563eb;
+}
+.dark img.rounded-full {
+  background-color: transparent;
+}
+
+/* Gradient stops that use white must follow the dark surface */
+.dark .from-white {
+  --tw-gradient-from: #241a10 var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(36 26 16 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to);
+}
+.dark .via-white {
+  --tw-gradient-stops: var(--tw-gradient-from), #241a10 var(--tw-gradient-via-position),
+    var(--tw-gradient-to);
+}
+.dark .to-white {
+  --tw-gradient-to: #241a10 var(--tw-gradient-to-position);
 }

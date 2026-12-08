@@ -563,7 +563,7 @@ export const CreateDelegatePage: React.FC = () => {
             Back to Delegates
           </Link>
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">
+            <h1 className="font-display text-2xl font-bold tracking-wide text-amber-950 sm:text-3xl">
               Register Delegates
             </h1>
             {sessionCount > 0 && (

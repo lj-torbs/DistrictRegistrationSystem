@@ -80,10 +80,7 @@ export const LoginPage: React.FC = () => {
             </div>
 
             <div className="mb-6 text-center">
-              <p className="text-[11px] font-bold uppercase tracking-widest text-amber-800/75">
-                NEMD Alliance Youth
-              </p>
-              <h1 className="mt-0.5 font-display text-xl font-extrabold tracking-wide text-[#5a3208]">
+              <h1 className="font-display text-xl font-extrabold tracking-wide text-[#5a3208]">
                 Staff Registration Portal
               </h1>
               <p className="mt-1 text-xs text-stone-500">

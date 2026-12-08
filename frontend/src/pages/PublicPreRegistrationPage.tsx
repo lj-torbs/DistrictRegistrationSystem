@@ -289,10 +289,7 @@ export const PublicPreRegistrationPage: React.FC = () => {
                     className="hidden h-14 w-14 shrink-0 rounded-full object-contain drop-shadow-sm sm:block"
                   />
                   <div>
-                    <span className="inline-flex items-center rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-amber-900 ring-1 ring-inset ring-amber-400/50">
-                      Official Online Pre-Registration
-                    </span>
-                    <h1 className="mt-1.5 font-display text-xl font-extrabold tracking-wide text-[#4f2c09] sm:text-2xl">
+                    <h1 className="font-display text-xl font-extrabold tracking-wide text-[#4f2c09] sm:text-2xl">
                       Delegate Pre-Registration Form
                     </h1>
                     <p className="mt-1 text-sm text-stone-600">

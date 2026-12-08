@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom';
 import {
   AlertCircle,
   AlertTriangle,
-  Banknote,
   Calculator,
   CheckCircle2,
   Coins,
@@ -631,52 +630,43 @@ export const ExpensesPage: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Page Header */}
-      <div className="overflow-hidden rounded-2xl border border-amber-300/80 bg-gradient-to-r from-[#5a3006] via-[#87490b] to-[#b86910] px-6 py-5 text-white shadow-lg shadow-amber-900/10 sm:px-8">
-        <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
-          <div>
-            <span className="inline-flex items-center rounded-full bg-white/15 px-3 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-amber-100 ring-1 ring-white/25">
-              SIDLAK 2026 Treasury &amp; Disbursements
-            </span>
-            <h1 className="mt-2 font-display text-2xl font-extrabold tracking-wide text-white drop-shadow sm:text-3xl">
-              Expenses, Vouchers &amp; Cash Flow
-            </h1>
-            <p className="mt-1 text-sm text-amber-100/90">
-              Manage convention budget allocations, numbered vouchers, change returned (sukli), and live cash balance.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5">
-            <button
-              type="button"
-              onClick={refreshAll}
-              disabled={loadingInitial || loadingVouchers}
-              className="inline-flex items-center justify-center gap-2 rounded-lg border border-white/30 bg-white/15 px-3.5 py-2 text-sm font-semibold text-white backdrop-blur-sm transition hover:bg-white/25 disabled:opacity-50"
-            >
-              <RefreshCw
-                className={`h-4 w-4 ${loadingInitial || loadingVouchers ? 'animate-spin' : ''}`}
-              />
-              Refresh
-            </button>
-            <button
-              type="button"
-              onClick={handleDownloadSummaryPdf}
-              disabled={downloadingSummaryPdf}
-              className="inline-flex items-center justify-center gap-2 rounded-lg border border-white/35 bg-amber-950/35 px-4 py-2 text-sm font-semibold text-amber-50 backdrop-blur-sm transition hover:bg-amber-950/55 disabled:opacity-50"
-            >
-              <Printer className="h-4 w-4 text-amber-200" />
-              {downloadingSummaryPdf ? 'Generating PDF...' : 'Download / Print Summary PDF'}
-            </button>
-            <button
-              type="button"
-              onClick={openCreateVoucherModal}
-              className="inline-flex items-center justify-center gap-2 rounded-lg bg-white px-4 py-2 text-sm font-bold text-[#7a440b] shadow-md transition hover:bg-amber-50"
-            >
-              <Plus className="h-4 w-4 text-amber-600" />
-              New Expense Voucher
-            </button>
-          </div>
+      <header className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
+        <div className="min-w-0">
+          <h1 className="font-display text-2xl font-bold tracking-wide text-amber-950 sm:text-3xl">
+            Expenses, Vouchers &amp; Cash Flow
+          </h1>
+          <p className="mt-1 max-w-2xl text-sm text-stone-600">
+            Budget allocations, numbered vouchers, change returned (sukli) and the live cash balance.
+          </p>
         </div>
-      </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={refreshAll}
+            disabled={loadingInitial || loadingVouchers}
+            className="fi-btn-secondary"
+          >
+            <RefreshCw
+              className={`h-4 w-4 ${loadingInitial || loadingVouchers ? 'animate-spin' : ''}`}
+            />
+            Refresh
+          </button>
+          <button
+            type="button"
+            onClick={handleDownloadSummaryPdf}
+            disabled={downloadingSummaryPdf}
+            className="fi-btn-secondary"
+          >
+            <Printer className="h-4 w-4" />
+            {downloadingSummaryPdf ? 'Generating PDF...' : 'Summary PDF'}
+          </button>
+          <button type="button" onClick={openCreateVoucherModal} className="fi-btn-primary">
+            <Plus className="h-4 w-4" />
+            New voucher
+          </button>
+        </div>
+      </header>
 
       {/* Cash Flow Banner / Summary Strip */}
       {cashFlow && (
@@ -686,9 +676,6 @@ export const ExpensesPage: React.FC = () => {
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold uppercase tracking-wider text-stone-500">
                 Total Cash In
-              </span>
-              <span className="rounded-lg bg-emerald-50 p-1.5 text-emerald-700">
-                <Banknote className="h-4 w-4" />
               </span>
             </div>
             <p className="mt-3 text-2xl font-extrabold tracking-tight tabular-nums text-stone-900">
@@ -724,9 +711,6 @@ export const ExpensesPage: React.FC = () => {
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold uppercase tracking-wider text-stone-500">
                 Total Net Expenses
-              </span>
-              <span className="rounded-lg bg-amber-50 p-1.5 text-amber-700">
-                <Receipt className="h-4 w-4" />
               </span>
             </div>
             <p className="mt-3 text-2xl font-extrabold tracking-tight tabular-nums text-stone-900">

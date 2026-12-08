@@ -17,6 +17,8 @@ import {
   Users,
   Wallet,
   X,
+  Moon,
+  Sun,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
@@ -116,6 +118,20 @@ const ROUTE_TITLES: Record<string, string> = {
 export const Layout: React.FC = () => {
   const { user, logout } = useAuth();
   const location = useLocation();
+  const [dark, setDark] = useState(() => document.documentElement.classList.contains('dark'));
+  const toggleTheme = () => {
+    const root = document.documentElement;
+    const next = !root.classList.contains('dark');
+    root.classList.add('theme-changing');
+    root.classList.toggle('dark', next);
+    try {
+      localStorage.setItem('sidlak_theme', next ? 'dark' : 'light');
+    } catch {
+      /* storage unavailable: theme still applies for this visit */
+    }
+    setDark(next);
+    window.setTimeout(() => root.classList.remove('theme-changing'), 400);
+  };
   const [collapsed, setCollapsed] = useState<boolean>(() => {
     try {
       return localStorage.getItem('zoneid_sidebar_collapsed') === '1';
@@ -326,7 +342,7 @@ export const Layout: React.FC = () => {
     >
       {/* Desktop Sidebar */}
       <aside
-        className={`hidden shrink-0 border-r border-amber-200/80 bg-white transition-all duration-200 lg:block ${
+        className={`app-sidebar hidden shrink-0 border-r border-amber-200/80 bg-white transition-all duration-200 lg:block ${
           collapsed ? 'w-[72px]' : 'w-64'
         }`}
       >
@@ -352,7 +368,7 @@ export const Layout: React.FC = () => {
         <div className="h-1 w-full bg-gradient-to-r from-[#8f4e0c] via-[#e59e1c] to-[#fef08a]" />
 
         {/* Top Header */}
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-amber-200/75 bg-white/85 px-4 backdrop-blur-md sm:px-6 lg:px-8">
+        <header className="app-topbar sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-amber-200/75 bg-white/85 px-4 backdrop-blur-md sm:px-6 lg:px-8">
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -403,6 +419,16 @@ export const Layout: React.FC = () => {
 
             <button
               type="button"
+              onClick={toggleTheme}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-amber-200/90 bg-white text-stone-600 transition hover:bg-amber-50"
+              title={dark ? 'Switch to light mode' : 'Switch to dark mode'}
+              aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}
+            >
+              {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </button>
+
+            <button
+              type="button"
               onClick={logout}
               className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200/90 bg-white px-3 py-1.5 text-xs font-semibold text-stone-600 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
               title="Sign out"
@@ -414,7 +440,10 @@ export const Layout: React.FC = () => {
         </header>
 
         {/* Page Body */}
-        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
+        <main
+          key={location.pathname}
+          className="page-enter mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8"
+        >
           <Outlet />
         </main>
       </div>

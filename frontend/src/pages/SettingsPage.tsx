@@ -1,8 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
   AlertCircle,
-  Banknote,
-  Building2,
   CheckCircle2,
   Save,
   SlidersHorizontal,
@@ -99,58 +97,12 @@ export const SettingsPage: React.FC = () => {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-stone-900">
+        <h1 className="font-display text-2xl font-bold tracking-wide text-amber-950 sm:text-3xl">
           Event &amp; Fee Settings
         </h1>
         <p className="mt-1 text-sm text-stone-500">
           Configure dynamic registration fees and convention details so this system can be reused across future events.
         </p>
-      </div>
-
-      {/* Live Rate Overview */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div className="fi-card p-5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-stone-500">
-              Pre-Registration Rate
-            </span>
-            <Banknote className="h-4 w-4 text-amber-700/70" />
-          </div>
-          <p className="mt-3 text-2xl font-extrabold tabular-nums text-stone-900">
-            {formatCurrency(Number(preRegFee) || 0)}
-          </p>
-          <p className="mt-1 text-xs text-stone-500">Applied to online &amp; CSV pre-registrations</p>
-        </div>
-
-        <div className="fi-card p-5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-stone-500">
-              On-Site Rate
-            </span>
-            <Banknote className="h-4 w-4 text-amber-700/70" />
-          </div>
-          <p className="mt-3 text-2xl font-extrabold tabular-nums text-stone-900">
-            {formatCurrency(Number(onsiteFee) || 0)}
-          </p>
-          <p className="mt-1 text-xs text-stone-500">Applied to walk-in &amp; batch registrations</p>
-        </div>
-
-        <div className="fi-card p-5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-stone-500">
-              Default Church Contribution
-            </span>
-            <Building2 className="h-4 w-4 text-amber-700/70" />
-          </div>
-          <p className="mt-3 text-2xl font-extrabold tabular-nums text-stone-900">
-            {Number(churchContributionFee) > 0
-              ? formatCurrency(Number(churchContributionFee))
-              : 'Custom per church'}
-          </p>
-          <p className="mt-1 text-xs text-stone-500">
-            Auto-filled when marking a church paid
-          </p>
-        </div>
       </div>
 
       <form onSubmit={handleSubmit} className="fi-card overflow-hidden">

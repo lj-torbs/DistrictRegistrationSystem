@@ -13,16 +13,11 @@ import {
   YAxis,
 } from 'recharts';
 import {
-  Banknote,
-  BookOpen,
   Building2,
-  ClipboardCheck,
   MapPin,
   RefreshCw,
   SlidersHorizontal,
-  UserCheck,
   UserPlus,
-  Users,
   Wallet,
 } from 'lucide-react';
 import { api } from '../api/client';
@@ -149,204 +144,131 @@ export const DashboardPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {/* Convention Hero Header */}
-      <div className="overflow-hidden rounded-2xl border border-amber-300/80 bg-white shadow-lg shadow-amber-900/10">
-        <div className="grid grid-cols-1 lg:grid-cols-12">
-          <div className="relative flex flex-col justify-between gap-4 bg-gradient-to-br from-[#5a3006] via-[#87490b] to-[#b86910] px-6 py-6 text-white sm:px-8 lg:col-span-7">
-            <div>
-              <span className="inline-flex items-center rounded-full bg-white/15 px-3 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-amber-100 ring-1 ring-white/25">
-                NEMD Youth Convention
-              </span>
-              <h1 className="mt-2 font-display text-2xl font-extrabold tracking-wide text-white drop-shadow sm:text-3xl">
-                {eventName} Dashboard
-              </h1>
-              <p className="mt-1 text-sm italic text-amber-100/95">
-                {eventTagline} — Live registration overview &amp; district stats
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2.5">
-              <button
-                type="button"
-                onClick={loadAll}
-                disabled={loading}
-                className="inline-flex items-center justify-center gap-2 rounded-lg border border-white/30 bg-white/15 px-4 py-2 text-sm font-semibold text-white backdrop-blur-sm transition hover:bg-white/25 disabled:opacity-50"
-              >
-                <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
-                Refresh
-              </button>
-              <Link
-                to="/delegates/create"
-                className="inline-flex items-center justify-center gap-2 rounded-lg bg-white px-4 py-2 text-sm font-bold text-[#7a440b] shadow-md transition hover:bg-amber-50"
-              >
-                <UserPlus className="h-4 w-4 text-amber-600" />
-                Register Delegate
-              </Link>
-              <Link
-                to="/churches"
-                className="inline-flex items-center justify-center gap-2 rounded-lg border border-white/30 bg-white/10 px-3.5 py-2 text-sm font-semibold text-white backdrop-blur-sm transition hover:bg-white/20"
-              >
-                <Building2 className="h-4 w-4" />
-                Church Checklist
-              </Link>
-              <Link
-                to="/expenses"
-                className="inline-flex items-center justify-center gap-2 rounded-lg border border-white/30 bg-white/10 px-3.5 py-2 text-sm font-semibold text-white backdrop-blur-sm transition hover:bg-white/20"
-              >
-                <Wallet className="h-4 w-4" />
-                Cash Flow &amp; Expenses
-              </Link>
-            </div>
-          </div>
-
-          <div className="relative hidden min-h-[168px] lg:col-span-5 lg:block">
-            <img
-              src="/sidlak-2026-banner.jpg"
-              alt="SIDLAK 2026 — Radiating Christ's Light in Every Season"
-              className="h-full w-full object-cover object-center"
-            />
-          </div>
+      {/* Page header */}
+      <header className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+        <div className="min-w-0">
+          <h1 className="font-display text-2xl font-bold tracking-wide text-amber-950 sm:text-3xl">
+            {eventName}
+          </h1>
+          <p className="mt-1 text-sm text-stone-600">{eventTagline}</p>
         </div>
-      </div>
-
-      {/* Top KPI Grid (6 clean editorial metrics) */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {/* 1. Combined Total Delegates (On-Site + Pre-Reg) */}
-        <Link
-          to="/delegates"
-          className="fi-card p-5 transition hover:border-amber-300 hover:shadow-card-hover"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-stone-500">
-              Total Delegates (Incl. Pre-Reg)
-            </span>
-            <Users className="h-4 w-4 text-amber-700/70" />
-          </div>
-          <p className="mt-3 text-3xl font-extrabold tracking-tight tabular-nums text-stone-900">
-            {overview?.combined_total_delegates ?? 0}
-          </p>
-          <p className="mt-1 text-xs text-stone-500">
-            {overview?.total_delegates ?? 0} confirmed
-            {(overview?.pending_pre_registrations ?? 0) > 0 && (
-              <span className="font-semibold text-amber-700">
-                {' '}
-                · {overview?.pending_pre_registrations} pending pre-reg
-              </span>
-            )}
-          </p>
-        </Link>
-
-        {/* 2. Pastors Joined */}
-        <Link
-          to="/delegates?role=pastor"
-          className="fi-card p-5 transition hover:border-amber-300 hover:shadow-card-hover"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-stone-500">
-              Pastors Joined
-            </span>
-            <BookOpen className="h-4 w-4 text-amber-700/70" />
-          </div>
-          <p className="mt-3 text-3xl font-extrabold tracking-tight tabular-nums text-stone-900">
-            {totalPastorsCombined}
-          </p>
-          <p className="mt-1 text-xs text-stone-500">
-            {overview?.total_pastors ?? 0} confirmed
-            {(overview?.pending_pastors ?? 0) > 0 && (
-              <span className="font-semibold text-amber-700">
-                {' '}
-                · {overview?.pending_pastors} pending pre-reg
-              </span>
-            )}
-          </p>
-        </Link>
-
-        {/* 3. Total Registration Amount */}
-        <div className="fi-card p-5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-stone-500">
-              Total Registration Amount
-            </span>
-            <Banknote className="h-4 w-4 text-amber-700/70" />
-          </div>
-          <p className="mt-3 text-3xl font-extrabold tracking-tight tabular-nums text-stone-900">
-            {formatCurrency(overview?.registration_amount_total ?? 0)}
-          </p>
-          <p className="mt-1 text-xs text-stone-500">
-            Confirmed: {formatCurrency(overview?.confirmed_amount_total ?? 0)}
-          </p>
-        </div>
-
-        {/* 4. Church Contribution Checklist */}
-        <Link
-          to="/churches"
-          className="fi-card p-5 transition hover:border-amber-300 hover:shadow-card-hover"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-stone-500">
-              Church Contributions Paid
-            </span>
-            <Building2 className="h-4 w-4 text-amber-700/70" />
-          </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <p className="text-3xl font-extrabold tracking-tight tabular-nums text-stone-900">
-              {overview?.churches_paid_count ?? 0}
-            </p>
-            <span className="text-sm font-semibold text-stone-400 tabular-nums">
-              / {overview?.total_churches ?? 0} ({churchesPaidPct}%)
-            </span>
-          </div>
-          <p className="mt-1 text-xs text-stone-500">
-            {formatCurrency(overview?.church_contributions_total ?? 0)} collected · Open checklist →
-          </p>
-        </Link>
-
-        {/* 5. Pre-Registrations */}
-        <Link
-          to="/pre-registrations"
-          className="fi-card p-5 transition hover:border-amber-300 hover:shadow-card-hover"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-stone-500">
-              Pre-Registrations
-            </span>
-            <ClipboardCheck className="h-4 w-4 text-amber-700/70" />
-          </div>
-          <div className="mt-3 flex items-baseline gap-2.5">
-            <p className="text-3xl font-extrabold tracking-tight tabular-nums text-stone-900">
-              {overview?.total_pre_registrations ?? 0}
-            </p>
-            {(overview?.pending_pre_registrations ?? 0) > 0 && (
-              <span className="text-xs font-semibold text-amber-700">
-                {overview?.pending_pre_registrations} pending review
-              </span>
-            )}
-          </div>
-          <p className="mt-1 text-xs text-stone-500">
-            {overview?.prereg_approved_count ?? 0} approved · Rate {formatCurrency(preRegFee)}
-          </p>
-        </Link>
-
-        {/* 6. Pastor's Kids (PK) & Top Church */}
-        <div className="fi-card p-5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-stone-500">
-              Pastor&apos;s Kids (PK)
-            </span>
-            <UserCheck className="h-4 w-4 text-amber-700/70" />
-          </div>
-          <p className="mt-3 text-3xl font-extrabold tracking-tight tabular-nums text-stone-900">
-            {overview?.total_pk ?? 0}
-          </p>
-          <p
-            className="mt-1 truncate text-xs text-stone-500"
-            title={overview?.top_church?.church_name || undefined}
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={loadAll}
+            disabled={loading}
+            className="fi-btn-secondary"
           >
-            {overview?.top_church
-              ? `Top church: ${overview.top_church.church_name} (${overview.top_church.count})`
-              : 'Registered PK delegates'}
-          </p>
+            <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+            Refresh
+          </button>
+          <Link to="/churches" className="fi-btn-secondary">
+            <Building2 className="h-4 w-4" />
+            Church checklist
+          </Link>
+          <Link to="/expenses" className="fi-btn-secondary">
+            <Wallet className="h-4 w-4" />
+            Cash flow
+          </Link>
+          <Link to="/delegates/create" className="fi-btn-primary">
+            <UserPlus className="h-4 w-4" />
+            Register delegate
+          </Link>
         </div>
-      </div>
+      </header>
+
+      {/* Headline figures: the two numbers staff check first, then supporting counts */}
+      <section aria-label="Registration totals" className="fi-flat overflow-hidden">
+        <div className="grid grid-cols-1 divide-y divide-amber-200/60 sm:grid-cols-2 sm:divide-x sm:divide-y-0">
+          <Link
+            to="/delegates"
+            className="block px-2 py-5 transition hover:bg-amber-50/60 sm:px-6 focus-visible:bg-amber-50/60"
+          >
+            <p className="text-sm font-medium text-stone-600">Total delegates, including pre-registration</p>
+            <p className="mt-1 font-display text-4xl font-bold sm:text-5xl tabular-nums text-amber-950">
+              {overview?.combined_total_delegates ?? 0}
+            </p>
+            <p className="mt-1 text-sm text-stone-600">
+              {overview?.total_delegates ?? 0} confirmed
+              {(overview?.pending_pre_registrations ?? 0) > 0 && (
+                <span className="font-semibold text-amber-800">
+                  {' '}
+                  · {overview?.pending_pre_registrations} pre-registrations awaiting review
+                </span>
+              )}
+            </p>
+          </Link>
+          <div className="px-2 py-5 sm:px-6">
+            <p className="text-sm font-medium text-stone-600">Registration amount</p>
+            <p className="mt-1 font-display text-4xl font-bold sm:text-5xl tabular-nums text-amber-950">
+              {formatCurrency(overview?.registration_amount_total ?? 0)}
+            </p>
+            <p className="mt-1 text-sm text-stone-600">
+              Confirmed: {formatCurrency(overview?.confirmed_amount_total ?? 0)}
+            </p>
+          </div>
+        </div>
+        <dl className="grid grid-cols-2 divide-x divide-y divide-amber-200/70 border-t border-amber-200/70 lg:grid-cols-4 lg:divide-y-0">
+          <Link
+            to="/delegates?role=pastor"
+            className="block px-5 py-4 transition hover:bg-amber-50/60 focus-visible:bg-amber-50/60"
+          >
+            <dt className="text-sm text-stone-600">Pastors joined</dt>
+            <dd className="mt-0.5 text-2xl font-bold tabular-nums text-stone-900">
+              {totalPastorsCombined}
+            </dd>
+            {(overview?.pending_pastors ?? 0) > 0 && (
+              <dd className="text-xs text-stone-600">
+                {overview?.total_pastors ?? 0} confirmed, {overview?.pending_pastors} pending
+              </dd>
+            )}
+          </Link>
+          <Link
+            to="/churches"
+            className="block px-5 py-4 transition hover:bg-amber-50/60 focus-visible:bg-amber-50/60"
+          >
+            <dt className="text-sm text-stone-600">Church contributions paid</dt>
+            <dd className="mt-0.5 text-2xl font-bold tabular-nums text-stone-900">
+              {overview?.churches_paid_count ?? 0}
+              <span className="text-base font-medium text-stone-500">
+                {' '}
+                of {overview?.total_churches ?? 0}
+              </span>
+            </dd>
+            <dd className="text-xs text-stone-600">
+              {formatCurrency(overview?.church_contributions_total ?? 0)} collected ({churchesPaidPct}%)
+            </dd>
+          </Link>
+          <Link
+            to="/pre-registrations"
+            className="block px-5 py-4 transition hover:bg-amber-50/60 focus-visible:bg-amber-50/60"
+          >
+            <dt className="text-sm text-stone-600">Pre-registrations</dt>
+            <dd className="mt-0.5 text-2xl font-bold tabular-nums text-stone-900">
+              {overview?.total_pre_registrations ?? 0}
+            </dd>
+            <dd className="text-xs text-stone-600">
+              {overview?.prereg_approved_count ?? 0} approved
+              {(overview?.pending_pre_registrations ?? 0) > 0 &&
+                `, ${overview?.pending_pre_registrations} pending`}
+            </dd>
+          </Link>
+          <div className="px-5 py-4">
+            <dt className="text-sm text-stone-600">Pastor&apos;s kids</dt>
+            <dd className="mt-0.5 text-2xl font-bold tabular-nums text-stone-900">
+              {overview?.total_pk ?? 0}
+            </dd>
+            <dd
+              className="truncate text-xs text-stone-600"
+              title={overview?.top_church?.church_name || undefined}
+            >
+              {overview?.top_church
+                ? `Top church: ${overview.top_church.church_name} (${overview.top_church.count})`
+                : 'Registered PK delegates'}
+            </dd>
+          </div>
+        </dl>
+      </section>
 
       {/* Registration Financial Summary */}
       {overview && (

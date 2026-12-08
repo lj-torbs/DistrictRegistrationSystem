@@ -376,7 +376,7 @@ export const DelegatesPage: React.FC = () => {
       {/* Header */}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">Delegates</h1>
+          <h1 className="font-display text-2xl font-bold tracking-wide text-amber-950 sm:text-3xl">Delegates</h1>
           <p className="mt-1 text-sm text-slate-500">
             Manage registered NEMD delegates, generate A7 PDF ID cards, and export records.
           </p>
