@@ -126,6 +126,7 @@ def create_officer(
         role_label=payload.role_label,
         is_admin=payload.is_admin,
         is_active=payload.is_active,
+        has_completed_tutorial=False,
     )
     db.add(officer)
     try:

@@ -139,6 +139,7 @@ class UserOut(BaseModel):
     email: str
     is_admin: bool = False
     is_active: bool = True
+    has_completed_tutorial: bool = False
     role_label: str | None = None
     created_at: datetime | None = None
 
@@ -948,6 +949,7 @@ def user_to_out(user: User) -> UserOut:
         email=user.email,
         is_admin=bool(user.is_admin),
         is_active=bool(user.is_active),
+        has_completed_tutorial=bool(getattr(user, "has_completed_tutorial", False)),
         role_label=user.role_label,
         created_at=_ensure_utc(user.created_at) if user.created_at is not None else None,
     )
@@ -960,6 +962,7 @@ def officer_to_out(user: User) -> OfficerOut:
         email=user.email,
         is_admin=bool(user.is_admin),
         is_active=bool(user.is_active),
+        has_completed_tutorial=bool(getattr(user, "has_completed_tutorial", False)),
         role_label=user.role_label,
         created_at=_ensure_utc(user.created_at) if user.created_at is not None else None,
         updated_at=_ensure_utc(user.updated_at) if user.updated_at is not None else None,

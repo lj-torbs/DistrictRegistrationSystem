@@ -193,6 +193,8 @@ export const api = {
         auth: false,
       }),
     me: () => request<User>('/auth/me'),
+    completeTutorial: () =>
+      request<User>('/auth/complete-tutorial', { method: 'POST' }),
   },
 
   // Officers (Admin only)

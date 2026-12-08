@@ -78,6 +78,7 @@ def run_schema_migrations(target_engine: Engine) -> None:
         "users": [
             ("is_admin", bool_false_col),
             ("is_active", bool_true_col),
+            ("has_completed_tutorial", bool_true_col),
             ("role_label", "VARCHAR(80)"),
             ("updated_at", ts_now_default),
         ],

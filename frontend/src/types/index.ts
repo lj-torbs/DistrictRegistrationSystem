@@ -49,6 +49,7 @@ export interface User {
   email: string;
   is_admin: boolean;
   is_active: boolean;
+  has_completed_tutorial?: boolean;
   role_label?: string | null;
   created_at?: string | null;
 }

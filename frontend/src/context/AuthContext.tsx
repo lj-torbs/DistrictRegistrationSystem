@@ -13,6 +13,7 @@ interface AuthContextValue {
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
   logout: () => void;
+  completeTutorial: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -75,8 +76,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUser(res.user);
   }, []);
 
+  const completeTutorial = useCallback(async () => {
+    try {
+      const updated = await api.auth.completeTutorial();
+      setUser(updated);
+    } catch {
+      setUser((prev) => (prev ? { ...prev, has_completed_tutorial: true } : prev));
+    }
+  }, []);
+
   return (
-    <AuthContext.Provider value={{ user, token, loading, login, logout }}>
+    <AuthContext.Provider value={{ user, token, loading, login, logout, completeTutorial }}>
       {children}
     </AuthContext.Provider>
   );

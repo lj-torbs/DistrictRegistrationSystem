@@ -101,3 +101,16 @@ def register() -> None:
 def get_me(current_user: User = Depends(get_current_user)) -> UserOut:
     """Return the currently authenticated user profile."""
     return user_to_out(current_user)
+
+
+@router.post("/api/auth/complete-tutorial", response_model=UserOut)
+def complete_tutorial(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> UserOut:
+    """Mark the one-time system tutorial as completed for the current user."""
+    if not current_user.has_completed_tutorial:
+        current_user.has_completed_tutorial = True
+        db.commit()
+        db.refresh(current_user)
+    return user_to_out(current_user)
