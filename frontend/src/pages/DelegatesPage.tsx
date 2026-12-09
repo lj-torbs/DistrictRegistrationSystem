@@ -65,10 +65,10 @@ const RoleBadge: React.FC<{ role: DelegateRole }> = ({ role }) => {
 const FeeCell: React.FC<{ d: Delegate }> = ({ d }) => {
   const free = !d.amount_paid;
   return (
-    <span className="inline-flex items-baseline justify-end gap-1.5 tabular-nums">
+    <span className="inline-flex max-w-full items-baseline justify-end gap-1.5 tabular-nums">
       {free ? (
         <span
-          className="rounded-full bg-rose-50 px-2 py-0.5 text-xs font-semibold text-rose-700 ring-1 ring-inset ring-rose-600/20"
+          className="max-w-full truncate rounded-full bg-rose-50 px-2 py-0.5 text-xs font-semibold text-rose-700 ring-1 ring-inset ring-rose-600/20"
           title={d.fee_note || 'No fee recorded'}
         >
           No fee{d.fee_note ? ` · ${d.fee_note}` : ''}
@@ -79,7 +79,7 @@ const FeeCell: React.FC<{ d: Delegate }> = ({ d }) => {
         </span>
       )}
       {d.registration_type === 'pre_registration' && (
-        <span className="text-[11px] text-stone-500">pre-reg</span>
+        <span className="shrink-0 text-[11px] text-stone-500">pre-reg</span>
       )}
     </span>
   );
@@ -747,8 +747,8 @@ export const DelegatesPage: React.FC = () => {
                   <col className="w-16" />
                   <col className="w-40" />
                   <col />
-                  <col className="w-28" />
-                  <col className="w-36" />
+                  <col className="w-32" />
+                  <col className="w-40" />
                 </colgroup>
                 <thead className="sticky top-16 z-10 bg-white text-xs font-semibold text-stone-600 shadow-[0_1px_0_0_rgb(var(--c-amber-200)/0.6)]">
                   <tr>
@@ -863,7 +863,7 @@ export const DelegatesPage: React.FC = () => {
                             </span>
                           </div>
                         </td>
-                        <td className="whitespace-nowrap px-3 py-2 text-right">
+                        <td className="overflow-hidden whitespace-nowrap px-3 py-2 text-right">
                           <FeeCell d={d} />
                         </td>
                         <td className="whitespace-nowrap px-4 py-2 text-right">
