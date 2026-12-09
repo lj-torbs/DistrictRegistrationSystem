@@ -4,6 +4,7 @@ import {
   AlertCircle,
   AlertTriangle,
   ArrowLeft,
+  ArrowRight,
   Building2,
   Check,
   CheckCircle2,
@@ -130,6 +131,7 @@ export const CreateDelegatePage: React.FC = () => {
   const toast = useToast();
 
   const [mode, setMode] = useState<'individual' | 'group'>('individual');
+  const [wizardStep, setWizardStep] = useState<1 | 2 | 3>(1);
   const [groupView, setGroupView] = useState<'cards' | 'table'>('cards');
   const [org, setOrg] = useState({ zoneId: '', circuitId: '', churchId: '' });
   const [orgMeta, setOrgMeta] = useState<OrgSelectionMeta>({
@@ -457,6 +459,7 @@ export const CreateDelegatePage: React.FC = () => {
               feeDirty: false,
             })
           );
+          setWizardStep(2);
           setTimeout(() => singleFirstNameRef.current?.focus(), 40);
         } else {
           toast.success(
@@ -551,7 +554,7 @@ export const CreateDelegatePage: React.FC = () => {
   );
 
   return (
-    <div className="space-y-6 pb-24">
+    <div className="space-y-5 pb-24">
       {/* Page Header */}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
@@ -563,7 +566,7 @@ export const CreateDelegatePage: React.FC = () => {
             Back to Delegates
           </Link>
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="font-display text-2xl font-bold tracking-wide text-amber-950 sm:text-3xl">
+            <h1 className="font-display text-2xl font-bold tracking-tight text-amber-950">
               Register Delegates
             </h1>
             {sessionCount > 0 && (
@@ -573,8 +576,8 @@ export const CreateDelegatePage: React.FC = () => {
               </span>
             )}
           </div>
-          <p className="mt-1 text-sm text-slate-500">
-            Quickly register walk-in delegates individually or batch-enter an entire church delegation.
+          <p className="mt-0.5 text-sm text-slate-500">
+            Register walk-in delegates individually or batch-enter an entire church delegation.
           </p>
         </div>
 
@@ -610,13 +613,60 @@ export const CreateDelegatePage: React.FC = () => {
             <Users className="h-4 w-4" />
             Group Delegation
             {mode === 'group' && (
-              <span className="rounded-full bg-white/20 px-1.5 py-0.5 text-[11px] font-bold text-white">
+              <span className="rounded-full bg-white/20 px-1.5 py-0.5 text-[11px] font-semibold text-white">
                 {group.length}
               </span>
             )}
           </button>
         </div>
       </div>
+
+      {/* Multi-Step Progress Bar */}
+      <nav aria-label="Registration steps" className="rounded-xl border border-stone-200 bg-white px-4 py-3 shadow-sm">
+        <ol className="flex flex-wrap items-center justify-between gap-2 sm:gap-4">
+          {[
+            { id: 1 as const, label: 'Church & District' },
+            { id: 2 as const, label: mode === 'group' ? 'Group Delegates' : 'Delegate Info' },
+            { id: 3 as const, label: 'Payment & Review' },
+          ].map((s, idx) => {
+            const active = wizardStep === s.id;
+            const done = wizardStep > s.id;
+            const clickable = s.id <= wizardStep || (s.id === 2 && orgReady);
+            return (
+              <li key={s.id} className="flex flex-1 items-center gap-2">
+                <button
+                  type="button"
+                  disabled={!clickable}
+                  onClick={() => {
+                    if (!clickable) return;
+                    setError(null);
+                    setWizardStep(s.id);
+                  }}
+                  className={`flex items-center gap-2 text-xs font-medium transition sm:text-sm ${
+                    clickable ? 'cursor-pointer' : 'cursor-default opacity-50'
+                  }`}
+                >
+                  <span
+                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
+                      done
+                        ? 'bg-emerald-600 text-white'
+                        : active
+                          ? 'bg-amber-600 text-white'
+                          : 'border border-stone-300 bg-white text-stone-500'
+                    }`}
+                  >
+                    {done ? <Check className="h-3.5 w-3.5" /> : s.id}
+                  </span>
+                  <span className={active ? 'font-semibold text-stone-900' : done ? 'text-emerald-700' : 'text-stone-500'}>
+                    {s.label}
+                  </span>
+                </button>
+                {idx < 2 && <div className={`hidden h-px flex-1 sm:block ${done ? 'bg-emerald-300' : 'bg-stone-200'}`} />}
+              </li>
+            );
+          })}
+        </ol>
+      </nav>
 
       {/* Error Banner */}
       {error && (
@@ -638,6 +688,7 @@ export const CreateDelegatePage: React.FC = () => {
 
       <form id="register-delegates-form" onSubmit={handleSubmit} className="space-y-6">
         {/* STEP 1: Shared Church & District Assignment */}
+        {wizardStep === 1 && (
         <section className="fi-card p-6">
           <div className="mb-5 flex flex-col justify-between gap-3 border-b border-slate-100 pb-4 sm:flex-row sm:items-center">
             <div className="flex items-center gap-3">
@@ -686,9 +737,10 @@ export const CreateDelegatePage: React.FC = () => {
             required
           />
         </section>
+        )}
 
         {/* STEP 2: INDIVIDUAL MODE */}
-        {mode === 'individual' ? (
+        {wizardStep === 2 && mode === 'individual' && (
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
             {/* Form Card */}
             <section className="fi-card p-6 lg:col-span-8">
@@ -925,111 +977,6 @@ export const CreateDelegatePage: React.FC = () => {
                     }
                   />
                 </div>
-
-                {/* Row 5: Registration Fee & Override */}
-                <div className="rounded-xl border border-amber-200/70 bg-amber-50/35 p-4">
-                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <h3 className="text-xs font-bold uppercase tracking-wider text-amber-900">
-                        Registration Fee &amp; Remarks
-                      </h3>
-                      <p className="text-[11px] text-stone-500">
-                        Auto-filled from event settings; override if discounted or hangyo.
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      {single.amount_paid.trim() !== '' &&
-                      Number(single.amount_paid) !== singleStandardFee ? (
-                        <span className="inline-flex items-center rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-900 ring-1 ring-amber-400/50">
-                          Custom Rate
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-600/20">
-                          Standard {formatCurrency(singleStandardFee)}
-                        </span>
-                      )}
-                      {(single.feeDirty ||
-                        (single.amount_paid.trim() !== '' &&
-                          Number(single.amount_paid) !== singleStandardFee)) && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setSingle((p) => ({
-                              ...p,
-                              amount_paid: String(singleStandardFee),
-                              feeDirty: false,
-                            }))
-                          }
-                          className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-amber-800 transition hover:bg-amber-50"
-                        >
-                          <RotateCcw className="h-3 w-3" />
-                          Reset to {formatCurrency(singleStandardFee)}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                    <div>
-                      <label className="fi-label">Registration Type</label>
-                      <CustomSelect
-                        value={single.registration_type}
-                        onChange={(val) => {
-                          const nextType = val as RegistrationType;
-                          const nextStd = getStandardFee(nextType);
-                          setSingle((p) => ({
-                            ...p,
-                            registration_type: nextType,
-                            amount_paid: p.feeDirty ? p.amount_paid : String(nextStd),
-                          }));
-                        }}
-                        options={[
-                          { value: 'onsite', label: `On-Site (${formatCurrency(onsiteFee)})` },
-                          {
-                            value: 'pre_registration',
-                            label: `Pre-Registration (${formatCurrency(preRegFee)})`,
-                          },
-                        ]}
-                        ariaLabel="Registration Type"
-                      />
-                    </div>
-                    <div>
-                      <label className="fi-label">Amount Paid (PHP)</label>
-                      <div className="relative">
-                        <span className="pointer-events-none absolute left-3 top-2 text-sm font-semibold text-stone-400">
-                          ₱
-                        </span>
-                        <input
-                          type="number"
-                          step="0.01"
-                          min={0}
-                          placeholder={String(singleStandardFee)}
-                          className="fi-input pl-7 tabular-nums"
-                          value={single.amount_paid}
-                          onChange={(e) =>
-                            setSingle((p) => ({
-                              ...p,
-                              amount_paid: e.target.value,
-                              feeDirty: true,
-                            }))
-                          }
-                        />
-                      </div>
-                    </div>
-                    <div>
-                      <label className="fi-label">Fee Note / Remarks</label>
-                      <input
-                        type="text"
-                        placeholder="e.g. Discounted / Hangyo"
-                        className="fi-input"
-                        value={single.fee_note}
-                        onChange={(e) =>
-                          setSingle((p) => ({ ...p, fee_note: e.target.value }))
-                        }
-                      />
-                    </div>
-                  </div>
-                </div>
               </div>
             </section>
 
@@ -1054,8 +1001,10 @@ export const CreateDelegatePage: React.FC = () => {
               </div>
             </aside>
           </div>
-        ) : (
-          /* STEP 2: GROUP DELEGATION MODE */
+        )}
+
+        {/* STEP 2: GROUP DELEGATION MODE */}
+        {wizardStep === 2 && mode === 'group' && (
           <section className="space-y-4">
             {/* Group Header + Live Telemetry + View Switcher */}
             <div className="fi-card flex flex-col justify-between gap-4 p-4 sm:flex-row sm:items-center">
@@ -1764,6 +1713,241 @@ export const CreateDelegatePage: React.FC = () => {
             </button>
           </section>
         )}
+
+        {/* STEP 3: PAYMENT & REVIEW */}
+        {wizardStep === 3 && mode === 'individual' && (
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+            <section className="fi-card space-y-5 p-6 lg:col-span-8">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+                <div className="flex items-center gap-3">
+                  {renderStepBadge(3, true)}
+                  <div>
+                    <h2 className="text-base font-bold text-slate-900">
+                      Payment &amp; Final Review
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                      Confirm registration fee, override if discounted (hangyo), and review details.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Registration Fee & Override */}
+              <div className="rounded-xl border border-amber-200/70 bg-amber-50/35 p-4">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-amber-900">
+                      Registration Fee &amp; Remarks
+                    </h3>
+                    <p className="text-[11px] text-stone-500">
+                      Auto-filled from event settings; override if discounted or hangyo.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {single.amount_paid.trim() !== '' &&
+                    Number(single.amount_paid) !== singleStandardFee ? (
+                      <span className="inline-flex items-center rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-900 ring-1 ring-amber-400/50">
+                        Custom Rate
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-600/20">
+                        Standard {formatCurrency(singleStandardFee)}
+                      </span>
+                    )}
+                    {(single.feeDirty ||
+                      (single.amount_paid.trim() !== '' &&
+                        Number(single.amount_paid) !== singleStandardFee)) && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSingle((p) => ({
+                            ...p,
+                            amount_paid: String(singleStandardFee),
+                            feeDirty: false,
+                          }))
+                        }
+                        className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-amber-800 transition hover:bg-amber-50"
+                      >
+                        <RotateCcw className="h-3 w-3" />
+                        Reset to {formatCurrency(singleStandardFee)}
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                  <div>
+                    <label className="fi-label">Registration Type</label>
+                    <CustomSelect
+                      value={single.registration_type}
+                      onChange={(val) => {
+                        const nextType = val as RegistrationType;
+                        const nextStd = getStandardFee(nextType);
+                        setSingle((p) => ({
+                          ...p,
+                          registration_type: nextType,
+                          amount_paid: p.feeDirty ? p.amount_paid : String(nextStd),
+                        }));
+                      }}
+                      options={[
+                        { value: 'onsite', label: `On-Site (${formatCurrency(onsiteFee)})` },
+                        {
+                          value: 'pre_registration',
+                          label: `Pre-Registration (${formatCurrency(preRegFee)})`,
+                        },
+                      ]}
+                      ariaLabel="Registration Type"
+                    />
+                  </div>
+                  <div>
+                    <label className="fi-label">Amount Paid (PHP)</label>
+                    <div className="relative">
+                      <span className="pointer-events-none absolute left-3 top-2 text-sm font-semibold text-stone-400">
+                        ₱
+                      </span>
+                      <input
+                        type="number"
+                        step="0.01"
+                        min={0}
+                        placeholder={String(singleStandardFee)}
+                        className="fi-input pl-7 tabular-nums"
+                        value={single.amount_paid}
+                        onChange={(e) =>
+                          setSingle((p) => ({
+                            ...p,
+                            amount_paid: e.target.value,
+                            feeDirty: true,
+                          }))
+                        }
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="fi-label">Fee Note / Remarks</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Discounted / Hangyo"
+                      className="fi-input"
+                      value={single.fee_note}
+                      onChange={(e) =>
+                        setSingle((p) => ({ ...p, fee_note: e.target.value }))
+                      }
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Clean Review Details */}
+              <div className="grid grid-cols-1 gap-4 rounded-xl border border-stone-200 bg-stone-50/60 p-4 text-sm sm:grid-cols-2">
+                <div>
+                  <p className="text-xs text-stone-500">Delegate</p>
+                  <p className="font-semibold text-stone-900">
+                    {[single.first_name, single.middle_name, single.last_name, single.suffix]
+                      .filter(Boolean)
+                      .join(' ')}
+                  </p>
+                  <p className="text-xs text-stone-500">
+                    Age {single.age} · {single.role} {single.is_pk ? '· PK' : ''}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs text-stone-500">Church Assignment</p>
+                  <p className="font-semibold text-stone-900">{orgMeta.churchName}</p>
+                  <p className="text-xs text-stone-500">
+                    {orgMeta.zoneName} · {orgMeta.circuitName}
+                  </p>
+                </div>
+              </div>
+            </section>
+
+            <aside className="lg:col-span-4">
+              <div className="lg:sticky lg:top-20">
+                <LiveIdCardPreview
+                  firstName={single.first_name}
+                  middleName={single.middle_name}
+                  lastName={single.last_name}
+                  suffix={single.suffix}
+                  nickname={single.nickname}
+                  age={single.age}
+                  role={single.role}
+                  isPk={single.is_pk}
+                  concerns={single.concerns}
+                  zoneName={orgMeta.zoneName}
+                  circuitName={orgMeta.circuitName}
+                  churchName={orgMeta.churchName}
+                  orgReady={orgReady}
+                />
+              </div>
+            </aside>
+          </div>
+        )}
+
+        {wizardStep === 3 && mode === 'group' && (
+          <section className="fi-card space-y-4 p-6">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 pb-4">
+              <div className="flex items-center gap-3">
+                {renderStepBadge(3, true)}
+                <div>
+                  <h2 className="text-base font-bold text-slate-900">
+                    Group Payment &amp; Review ({batchStats.validCount} Delegate{batchStats.validCount === 1 ? '' : 's'})
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    {orgMeta.churchName} · {orgMeta.zoneName} · {orgMeta.circuitName}
+                  </p>
+                </div>
+              </div>
+              <div className="text-right">
+                <p className="text-xs text-stone-500">Total Collection</p>
+                <p className="text-xl font-bold tabular-nums text-[#5a3208]">
+                  {formatCurrency(groupEstimatedTotal)}
+                </p>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="min-w-full divide-y divide-stone-200 text-left text-sm">
+                <thead className="bg-stone-50 text-xs font-semibold text-stone-500">
+                  <tr>
+                    <th className="px-4 py-2.5">#</th>
+                    <th className="px-4 py-2.5">Delegate Name</th>
+                    <th className="px-4 py-2.5">Age / Role</th>
+                    <th className="px-4 py-2.5">Type</th>
+                    <th className="px-4 py-2.5 text-right">Amount Paid</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-stone-100 bg-white">
+                  {group
+                    .filter((d) => !isDraftEmpty(d))
+                    .map((d, idx) => {
+                      const amt =
+                        d.amount_paid.trim() !== ''
+                          ? Number(d.amount_paid)
+                          : getStandardFee(d.registration_type);
+                      return (
+                        <tr key={d.key}>
+                          <td className="px-4 py-2.5 text-xs text-stone-400">{idx + 1}</td>
+                          <td className="px-4 py-2.5 font-medium text-stone-900">
+                            {[d.first_name, d.middle_name, d.last_name, d.suffix]
+                              .filter(Boolean)
+                              .join(' ')}
+                          </td>
+                          <td className="px-4 py-2.5 text-xs text-stone-600">
+                            {d.age} · {d.role} {d.is_pk ? '· PK' : ''}
+                          </td>
+                          <td className="px-4 py-2.5 text-xs text-stone-600">
+                            {d.registration_type === 'pre_registration' ? 'Pre-Reg' : 'On-Site'}
+                          </td>
+                          <td className="px-4 py-2.5 text-right font-semibold tabular-nums text-stone-900">
+                            {formatCurrency(amt)}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
       </form>
 
       {/* Sticky Bottom Action Bar */}
@@ -1793,11 +1977,6 @@ export const CreateDelegatePage: React.FC = () => {
                     <strong className="font-semibold text-stone-800">
                       {formatCurrency(singleEstimatedAmount)}
                     </strong>
-                    {singleEstimatedAmount !== singleStandardFee && (
-                      <span className="ml-1 text-[11px] font-semibold text-amber-700">
-                        (Custom)
-                      </span>
-                    )}
                   </span>
                 )}
               </span>
@@ -1810,56 +1989,138 @@ export const CreateDelegatePage: React.FC = () => {
 
           {/* Right Action Buttons */}
           <div className="ml-auto flex flex-wrap items-center gap-2.5">
-            {mode === 'group' && (
-              <button
-                type="button"
-                onClick={() => addGroupItems(1)}
-                className="fi-btn-secondary py-2 text-xs sm:text-sm"
-              >
-                <Plus className="h-4 w-4 text-amber-600" />
-                Add Delegate
-              </button>
+            {wizardStep === 1 ? (
+              <>
+                <Link to="/delegates" className="fi-btn-secondary py-2">
+                  Cancel
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!orgReady) {
+                      setError('Please select a Zone, Circuit, and Church first.');
+                      return;
+                    }
+                    setError(null);
+                    setWizardStep(2);
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                  className="fi-btn-primary px-5 py-2"
+                >
+                  Continue
+                  <ArrowRight className="h-4 w-4" />
+                </button>
+              </>
+            ) : wizardStep === 2 ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError(null);
+                    setWizardStep(1);
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                  className="fi-btn-secondary py-2"
+                >
+                  <ArrowLeft className="h-4 w-4" />
+                  Back
+                </button>
+                {mode === 'group' && (
+                  <button
+                    type="button"
+                    onClick={() => addGroupItems(1)}
+                    className="fi-btn-secondary py-2 text-xs sm:text-sm"
+                  >
+                    <Plus className="h-4 w-4 text-amber-600" />
+                    Add Delegate
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError(null);
+                    if (mode === 'individual') {
+                      if (!singleValid) {
+                        setError('Please enter First Name, Last Name, and a valid Age (1-120).');
+                        return;
+                      }
+                    } else {
+                      if (duplicateKeys.size > 0) {
+                        setError('Your batch contains duplicate delegate names. Please resolve highlighted rows.');
+                        return;
+                      }
+                      const nonEmpty = group.filter((d) => !isDraftEmpty(d));
+                      if (nonEmpty.length === 0) {
+                        setError('Please enter at least one delegate before continuing.');
+                        return;
+                      }
+                      const invalidIdx = nonEmpty.findIndex((d) => !isDraftValid(d));
+                      if (invalidIdx !== -1) {
+                        setError(`Delegate #${invalidIdx + 1} is missing required fields (First Name, Last Name, and valid Age).`);
+                        return;
+                      }
+                    }
+                    setWizardStep(3);
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                  className="fi-btn-primary px-5 py-2"
+                >
+                  Payment &amp; Review
+                  <ArrowRight className="h-4 w-4" />
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError(null);
+                    setWizardStep(2);
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                  className="fi-btn-secondary py-2"
+                >
+                  <ArrowLeft className="h-4 w-4" />
+                  Back
+                </button>
+
+                {mode === 'individual' && (
+                  <button
+                    type="submit"
+                    form="register-delegates-form"
+                    disabled={submitting || !orgReady}
+                    onClick={() => setSubmitAction('another')}
+                    className="inline-flex items-center justify-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-900 shadow-sm transition hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <UserPlus className="h-4 w-4 text-amber-700" />
+                    Save &amp; Add Another
+                  </button>
+                )}
+
+                <button
+                  type="submit"
+                  form="register-delegates-form"
+                  disabled={
+                    submitting ||
+                    !orgReady ||
+                    (mode === 'group' && batchStats.duplicateCount > 0)
+                  }
+                  onClick={() => setSubmitAction('summary')}
+                  className="fi-btn-primary px-5 py-2"
+                >
+                  <CheckCircle2 className="h-4 w-4" />
+                  {submitting
+                    ? 'Registering...'
+                    : mode === 'individual'
+                      ? 'Complete Registration'
+                      : `Register ${
+                          batchStats.validCount > 0 ? batchStats.validCount : group.length
+                        } Delegate${
+                          (batchStats.validCount || group.length) === 1 ? '' : 's'
+                        }`}
+                </button>
+              </>
             )}
-
-            <Link to="/delegates" className="fi-btn-secondary py-2">
-              Cancel
-            </Link>
-
-            {mode === 'individual' && (
-              <button
-                type="submit"
-                form="register-delegates-form"
-                disabled={submitting || !orgReady}
-                onClick={() => setSubmitAction('another')}
-                className="inline-flex items-center justify-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-900 shadow-sm transition hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                <UserPlus className="h-4 w-4 text-amber-700" />
-                Save &amp; Add Another
-              </button>
-            )}
-
-            <button
-              type="submit"
-              form="register-delegates-form"
-              disabled={
-                submitting ||
-                !orgReady ||
-                (mode === 'group' && batchStats.duplicateCount > 0)
-              }
-              onClick={() => setSubmitAction('summary')}
-              className="fi-btn-primary px-5 py-2"
-            >
-              <CheckCircle2 className="h-4 w-4" />
-              {submitting
-                ? 'Registering...'
-                : mode === 'individual'
-                  ? 'Complete Registration'
-                  : `Register ${
-                      batchStats.validCount > 0 ? batchStats.validCount : group.length
-                    } Delegate${
-                      (batchStats.validCount || group.length) === 1 ? '' : 's'
-                    }`}
-            </button>
           </div>
         </div>
       </div>
