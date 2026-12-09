@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowLeft,
@@ -61,6 +62,7 @@ const STEP_ITEMS: { id: WizardStep; title: string; short: string; mobileOnly?: b
 ];
 
 export const PublicPreRegistrationPage: React.FC = () => {
+  const navigate = useNavigate();
   const [step, setStep] = useState<WizardStep>(1);
   const [regMode, setRegMode] = useState<RegMode>('individual');
 
@@ -555,7 +557,8 @@ export const PublicPreRegistrationPage: React.FC = () => {
             <img
               src="/nemd-logo.png"
               alt="NEMD Alliance Youth"
-              className="h-8 w-8 shrink-0 rounded-full object-contain"
+              onDoubleClick={() => navigate('/login')}
+              className="h-8 w-8 shrink-0 rounded-full object-contain select-none"
             />
             <div>
               <span className="text-sm font-bold text-stone-900">{eventName}</span>
@@ -1287,6 +1290,13 @@ export const PublicPreRegistrationPage: React.FC = () => {
           </div>
         )}
       </main>
+
+      <footer className="mx-auto flex max-w-5xl items-center justify-between px-4 py-6 text-[11px] text-stone-400 sm:px-6">
+        <span>NEMD Alliance Youth · {eventName}</span>
+        <Link to="/login" className="transition hover:text-stone-600">
+          Staff
+        </Link>
+      </footer>
     </div>
   );
 };
