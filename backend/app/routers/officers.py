@@ -126,6 +126,7 @@ def create_officer(
         role_label=payload.role_label,
         is_admin=payload.is_admin,
         is_active=payload.is_active,
+        can_view_finance=True if payload.is_admin else bool(payload.can_view_finance),
         has_completed_tutorial=False,
     )
     db.add(officer)
@@ -199,6 +200,10 @@ def update_officer(
             officer.is_admin = payload.is_admin
         if "is_active" in fields_set and payload.is_active is not None:
             officer.is_active = payload.is_active
+        if "can_view_finance" in fields_set and payload.can_view_finance is not None:
+            officer.can_view_finance = bool(payload.can_view_finance)
+        if officer.is_admin:
+            officer.can_view_finance = True
 
         officer.updated_at = utcnow()
         try:

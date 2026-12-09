@@ -20,6 +20,9 @@ import type {
   ExpenseVoucher,
   ExpenseVoucherCreatePayload,
   ExpenseVoucherUpdatePayload,
+  FundEntry,
+  FundEntryCreatePayload,
+  FundEntryUpdatePayload,
   Officer,
   OfficerCreatePayload,
   OfficerUpdatePayload,
@@ -424,5 +427,17 @@ export const api = {
       request<Blob>(`/expenses/vouchers/${id}/pdf`, { responseType: 'blob' }),
     downloadSummaryPdf: () =>
       request<Blob>('/expenses/summary-pdf', { responseType: 'blob' }),
+    funds: (params?: { category?: string; search?: string }) =>
+      request<FundEntry[]>(`/expenses/funds${buildQuery(params)}`),
+    createFund: (payload: FundEntryCreatePayload) =>
+      request<FundEntry>('/expenses/funds', {
+        method: 'POST',
+        body: payload,
+      }),
+    updateFund: (id: number, payload: FundEntryUpdatePayload) =>
+      request<FundEntry>(`/expenses/funds/${id}`, {
+        method: 'PUT',
+        body: payload,
+      }),
   },
 };

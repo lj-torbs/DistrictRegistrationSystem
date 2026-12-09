@@ -14,6 +14,7 @@ import { ArrowRight, RefreshCw, UserPlus, Wallet } from "lucide-react";
 import { api } from "../api/client";
 import type { AgeChartResponse, AnalyticsOverview } from "../types";
 import { Spinner } from "../components/ui/Spinner";
+import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import { formatCurrency, formatRoleLabel } from "../utils/format";
 
@@ -103,6 +104,10 @@ const Pill: React.FC<{ tone: "amber" | "rose"; children: React.ReactNode }> = ({
 );
 
 export const DashboardPage: React.FC = () => {
+  const { user } = useAuth();
+  const canViewFinance = Boolean(
+    user?.is_admin || user?.can_view_finance !== false,
+  );
   const toast = useToast();
   const [overview, setOverview] = useState<AnalyticsOverview | null>(null);
   const [ageChart, setAgeChart] = useState<AgeChartResponse | null>(null);
@@ -184,7 +189,9 @@ export const DashboardPage: React.FC = () => {
     attention.push({
       to: "/pre-registrations",
       label: `${pendingPre} pre-registration${pendingPre === 1 ? "" : "s"} to review`,
-      detail: `${formatCurrency(o?.prereg_pending_amount_total ?? 0)} awaiting approval`,
+      detail: canViewFinance
+        ? `${formatCurrency(o?.prereg_pending_amount_total ?? 0)} awaiting approval`
+        : "Pending verification",
       tag: "Review",
       tone: "amber",
     });
@@ -219,6 +226,13 @@ export const DashboardPage: React.FC = () => {
       bg: "#b4472f",
       fg: "#ffffff",
     },
+    {
+      label: "Additional funds",
+      value: o?.other_funds_total ?? 0,
+      sub: "Tithes, merch, love gifts & other",
+      bg: "#6b7a3a",
+      fg: "#ffffff",
+    },
   ];
 
   return (
@@ -245,17 +259,23 @@ export const DashboardPage: React.FC = () => {
               />
               Refresh
             </button>
-            <Link to="/expenses" className="fi-btn-secondary">
-              <Wallet className="h-4 w-4" />
-              Cash flow
-            </Link>
+            {canViewFinance && (
+              <Link to="/expenses" className="fi-btn-secondary">
+                <Wallet className="h-4 w-4" />
+                Cash flow
+              </Link>
+            )}
             <Link to="/delegates/create" className="fi-btn-primary">
               <UserPlus className="h-4 w-4" />
               Register delegate
             </Link>
           </div>
         </div>
-        <dl className="grid grid-cols-2 gap-y-4 border-t border-amber-200/50 px-5 py-4 md:grid-cols-4 md:divide-x md:divide-amber-200/60">
+        <dl
+          className={`grid grid-cols-2 gap-y-4 border-t border-amber-200/50 px-5 py-4 ${
+            canViewFinance ? "md:grid-cols-4" : "md:grid-cols-3"
+          } md:divide-x md:divide-amber-200/60`}
+        >
           <div className="md:px-5 md:first:pl-0 md:last:pr-0">
             <dt className="text-xs text-stone-600">
               Delegates, incl. pre-registration
@@ -269,23 +289,26 @@ export const DashboardPage: React.FC = () => {
               {confirmed} confirmed · {pastors} pastors · {o?.total_pk ?? 0} PK
             </dd>
           </div>
-          <div className="md:px-5 md:last:pr-0">
-            <dt className="text-xs text-stone-600">Total collected</dt>
-            <dd className="font-display text-3xl font-bold tabular-nums text-amber-950">
-              {formatCurrency(o?.grand_total_amount ?? 0)}
-            </dd>
-            <dd className="text-xs text-stone-600">
-              Registrations plus churches
-            </dd>
-          </div>
+          {canViewFinance && (
+            <div className="md:px-5 md:last:pr-0">
+              <dt className="text-xs text-stone-600">Total collected</dt>
+              <dd className="font-display text-3xl font-bold tabular-nums text-amber-950">
+                {formatCurrency(o?.grand_total_amount ?? 0)}
+              </dd>
+              <dd className="text-xs text-stone-600">
+                Registrations, churches &amp; funds
+              </dd>
+            </div>
+          )}
           <div className="md:px-5 md:last:pr-0">
             <dt className="text-xs text-stone-600">Awaiting approval</dt>
             <dd className="font-display text-3xl font-bold tabular-nums text-amber-950">
               {pendingPre}
             </dd>
             <dd className="text-xs text-stone-600">
-              {formatCurrency(o?.prereg_pending_amount_total ?? 0)} not yet
-              counted
+              {canViewFinance
+                ? `${formatCurrency(o?.prereg_pending_amount_total ?? 0)} not yet counted`
+                : "Pending verification"}
             </dd>
           </div>
           <div className="md:px-5 md:last:pr-0">
@@ -356,9 +379,11 @@ export const DashboardPage: React.FC = () => {
                             ` · ${z.prereg_pending_count} pending`}{" "}
                           · {z.pastors_count} pastors
                         </span>
-                        <span className="shrink-0 font-semibold tabular-nums text-stone-800">
-                          {formatCurrency(z.total_amount)}
-                        </span>
+                        {canViewFinance && (
+                          <span className="shrink-0 font-semibold tabular-nums text-stone-800">
+                            {formatCurrency(z.total_amount)}
+                          </span>
+                        )}
                       </div>
                     </li>
                   );
@@ -370,6 +395,7 @@ export const DashboardPage: React.FC = () => {
         {/* Age profile */}
         <Panel
           title="Delegates by age"
+          className={canViewFinance ? "" : "lg:col-span-2"}
           aside={
             ageTotal > 0 ? (
               <span className="text-xs text-stone-600">
@@ -473,63 +499,65 @@ export const DashboardPage: React.FC = () => {
         </Panel>
 
         {/* Money: where the total comes from */}
-        <Panel title="Collections">
-          <SegmentBar
-            segments={sources.map((x) => ({
-              label: x.label,
-              value: x.value,
-              bg: x.bg,
-              fg: x.fg,
-            }))}
-          />
-          <ul className="mt-3 divide-y divide-amber-200/50">
-            {sources.map((x) => (
-              <li
-                key={x.label}
-                className="flex items-baseline justify-between gap-3 py-2.5"
-              >
-                <span className="flex min-w-0 items-start gap-2">
-                  <span
-                    className="mt-1.5 h-2 w-2 shrink-0 rounded-sm"
-                    style={{ backgroundColor: x.bg }}
-                  />
-                  <span>
-                    <span className="block text-sm font-semibold text-stone-900">
-                      {x.label}
-                    </span>
-                    <span className="block text-xs text-stone-600">
-                      {x.sub}
+        {canViewFinance && (
+          <Panel title="Collections">
+            <SegmentBar
+              segments={sources.map((x) => ({
+                label: x.label,
+                value: x.value,
+                bg: x.bg,
+                fg: x.fg,
+              }))}
+            />
+            <ul className="mt-3 divide-y divide-amber-200/50">
+              {sources.map((x) => (
+                <li
+                  key={x.label}
+                  className="flex items-baseline justify-between gap-3 py-2.5"
+                >
+                  <span className="flex min-w-0 items-start gap-2">
+                    <span
+                      className="mt-1.5 h-2 w-2 shrink-0 rounded-sm"
+                      style={{ backgroundColor: x.bg }}
+                    />
+                    <span>
+                      <span className="block text-sm font-semibold text-stone-900">
+                        {x.label}
+                      </span>
+                      <span className="block text-xs text-stone-600">
+                        {x.sub}
+                      </span>
                     </span>
                   </span>
+                  <span className="font-semibold tabular-nums text-stone-900">
+                    {formatCurrency(x.value)}
+                  </span>
+                </li>
+              ))}
+              <li className="flex items-baseline justify-between gap-3 py-2.5 text-stone-600">
+                <span>
+                  <span className="block text-sm font-semibold">
+                    Pre-reg pending
+                  </span>
+                  <span className="block text-xs">
+                    Not counted until approved
+                  </span>
                 </span>
-                <span className="font-semibold tabular-nums text-stone-900">
-                  {formatCurrency(x.value)}
+                <span className="tabular-nums">
+                  {formatCurrency(o?.prereg_pending_amount_total ?? 0)}
                 </span>
               </li>
-            ))}
-            <li className="flex items-baseline justify-between gap-3 py-2.5 text-stone-600">
-              <span>
-                <span className="block text-sm font-semibold">
-                  Pre-reg pending
-                </span>
-                <span className="block text-xs">
-                  Not counted until approved
-                </span>
+            </ul>
+            <div className="mt-1 flex items-baseline justify-between border-t border-amber-200/70 pt-3">
+              <span className="text-sm font-semibold text-stone-800">
+                Total collected
               </span>
-              <span className="tabular-nums">
-                {formatCurrency(o?.prereg_pending_amount_total ?? 0)}
+              <span className="font-display text-xl font-bold tabular-nums text-amber-950">
+                {formatCurrency(o?.grand_total_amount ?? 0)}
               </span>
-            </li>
-          </ul>
-          <div className="mt-1 flex items-baseline justify-between border-t border-amber-200/70 pt-3">
-            <span className="text-sm font-semibold text-stone-800">
-              Total collected
-            </span>
-            <span className="font-display text-xl font-bold tabular-nums text-amber-950">
-              {formatCurrency(o?.grand_total_amount ?? 0)}
-            </span>
-          </div>
-        </Panel>
+            </div>
+          </Panel>
+        )}
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">
@@ -601,12 +629,14 @@ export const DashboardPage: React.FC = () => {
             />
           </div>
           <dl className="mt-4 space-y-1.5 text-sm">
-            <div className="flex justify-between gap-3">
-              <dt className="text-stone-600">Collected</dt>
-              <dd className="font-semibold tabular-nums text-stone-900">
-                {formatCurrency(o?.church_contributions_total ?? 0)}
-              </dd>
-            </div>
+            {canViewFinance && (
+              <div className="flex justify-between gap-3">
+                <dt className="text-stone-600">Collected</dt>
+                <dd className="font-semibold tabular-nums text-stone-900">
+                  {formatCurrency(o?.church_contributions_total ?? 0)}
+                </dd>
+              </div>
+            )}
             <div className="flex justify-between gap-3">
               <dt className="text-stone-600">Not yet paid</dt>
               <dd className="font-semibold tabular-nums text-stone-900">

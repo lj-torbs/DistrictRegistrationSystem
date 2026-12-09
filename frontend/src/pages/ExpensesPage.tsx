@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import {
   AlertCircle,
   AlertTriangle,
+  Banknote,
   Calculator,
   CheckCircle2,
   Coins,
@@ -14,7 +15,6 @@ import {
   RefreshCw,
   RotateCcw,
   Search,
-  Trash2,
   UserCheck,
   Wallet,
   X,
@@ -26,18 +26,26 @@ import type {
   ExpenseVoucher,
   ExpenseVoucherCreatePayload,
   ExpenseVoucherUpdatePayload,
+  FundEntry,
+  FundEntryCreatePayload,
+  FundEntryUpdatePayload,
   WorkingCommitteeMember,
 } from '../types';
 import { CustomSelect } from '../components/ui/CustomSelect';
 import { EmptyState } from '../components/ui/EmptyState';
 import { Spinner } from '../components/ui/Spinner';
 import { Modal } from '../components/ui/Modal';
-import { ConfirmModal } from '../components/ui/ConfirmModal';
 import { useToast } from '../context/ToastContext';
 import { downloadBlob, formatCurrency, formatDate } from '../utils/format';
 
 const SNAPSHOT_PREPARED_VALUE = '__snapshot_prepared__';
 const SNAPSHOT_APPROVED_VALUE = '__snapshot_approved__';
+const FUND_CATEGORY_OPTIONS = [
+  { value: 'Tithes & Offering', label: 'Tithes & Offering' },
+  { value: 'Merchandise Income', label: 'Merchandise Income' },
+  { value: 'Love Gift / Donation', label: 'Love Gift / Donation' },
+  { value: 'Other Income', label: 'Other Income' },
+];
 
 function parseReceiptTokens(raw: string): string[] {
   return raw
@@ -79,10 +87,11 @@ export const ExpensesPage: React.FC = () => {
   const [cashFlow, setCashFlow] = useState<CashFlowSummary | null>(null);
   const [categories, setCategories] = useState<BudgetCategory[]>([]);
   const [vouchers, setVouchers] = useState<ExpenseVoucher[]>([]);
+  const [funds, setFunds] = useState<FundEntry[]>([]);
   const [workingCommittee, setWorkingCommittee] = useState<WorkingCommitteeMember[]>([]);
 
   // Active tab
-  const [activeTab, setActiveTab] = useState<'vouchers' | 'budgets' | 'cashflow'>('vouchers');
+  const [activeTab, setActiveTab] = useState<'vouchers' | 'budgets' | 'funds' | 'cashflow'>('vouchers');
 
   // Filters
   const [categoryFilter, setCategoryFilter] = useState('');
@@ -123,9 +132,17 @@ export const ExpensesPage: React.FC = () => {
   const [categoryFormError, setCategoryFormError] = useState<string | null>(null);
   const [savingCategory, setSavingCategory] = useState(false);
 
-  // Delete Voucher Confirmation
-  const [deleteTarget, setDeleteTarget] = useState<ExpenseVoucher | null>(null);
-  const [deletingVoucher, setDeletingVoucher] = useState(false);
+  // Create / Edit Additional Fund Modal
+  const [fundModalOpen, setFundModalOpen] = useState(false);
+  const [editingFund, setEditingFund] = useState<FundEntry | null>(null);
+  const [fundDateInput, setFundDateInput] = useState('');
+  const [fundCategory, setFundCategory] = useState('Tithes & Offering');
+  const [fundAmountInput, setFundAmountInput] = useState('');
+  const [fundRecordedBy, setFundRecordedBy] = useState('');
+  const [fundRefNumber, setFundRefNumber] = useState('');
+  const [fundNotes, setFundNotes] = useState('');
+  const [fundFormError, setFundFormError] = useState<string | null>(null);
+  const [savingFund, setSavingFund] = useState(false);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedSearch(search), 250);
@@ -153,13 +170,15 @@ export const ExpensesPage: React.FC = () => {
   );
 
   const loadSummaryAndCommittee = useCallback(async () => {
-    const [cf, wc] = await Promise.all([
+    const [cf, wc, fundRows] = await Promise.all([
       api.expenses.cashFlow(),
       api.expenses.workingCommittee(),
+      api.expenses.funds(),
     ]);
     setCashFlow(cf);
     setCategories(cf.categories || []);
     setWorkingCommittee(wc);
+    setFunds(fundRows);
   }, []);
 
   const fetchVouchers = useCallback(async () => {
@@ -588,27 +607,93 @@ export const ExpensesPage: React.FC = () => {
     }
   };
 
-  // Delete Voucher handler
-  const confirmDeleteVoucher = async () => {
-    if (!deleteTarget) return;
-    setDeletingVoucher(true);
-    try {
-      await api.expenses.deleteVoucher(deleteTarget.id);
-      toast.success('Expense voucher deleted', deleteTarget.voucher_number);
-      if (quickViewVoucher?.id === deleteTarget.id) {
-        setQuickViewVoucher(null);
+  // Additional Fund Modal handlers
+  const openCreateFundModal = () => {
+    setEditingFund(null);
+    setFundDateInput(toDateInputValue(null));
+    setFundCategory('Tithes & Offering');
+    setFundAmountInput('');
+    setFundRecordedBy('');
+    setFundRefNumber('');
+    setFundNotes('');
+    setFundFormError(null);
+    setFundModalOpen(true);
+  };
+
+  const openEditFundModal = (entry: FundEntry) => {
+    setEditingFund(entry);
+    setFundDateInput(toDateInputValue(entry.entry_date));
+    setFundCategory(entry.category);
+    setFundAmountInput(String(entry.amount));
+    setFundRecordedBy(entry.recorded_by);
+    setFundRefNumber(entry.reference_number || '');
+    setFundNotes(entry.notes || '');
+    setFundFormError(null);
+    setFundModalOpen(true);
+  };
+
+  const handleSaveFund = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFundFormError(null);
+
+    const parsedAmount = Number(fundAmountInput);
+    if (fundAmountInput.trim() === '' || !Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+      setFundFormError('Amount must be greater than 0.');
+      return;
+    }
+    const cleanRecordedBy = fundRecordedBy.trim();
+    if (!cleanRecordedBy) {
+      setFundFormError('Please enter who received or recorded this fund.');
+      return;
+    }
+
+    let resolvedDate: string | undefined;
+    if (fundDateInput.trim()) {
+      if (editingFund && toDateInputValue(editingFund.entry_date) === fundDateInput.trim()) {
+        resolvedDate = editingFund.entry_date;
+      } else {
+        resolvedDate = `${fundDateInput.trim()}T12:00:00Z`;
       }
-      setDeleteTarget(null);
-      await Promise.all([loadSummaryAndCommittee(), fetchVouchers()]);
+    }
+
+    setSavingFund(true);
+    try {
+      if (editingFund) {
+        const payload: FundEntryUpdatePayload = {
+          category: fundCategory,
+          amount: Math.round(parsedAmount * 100) / 100,
+          recorded_by: cleanRecordedBy,
+          reference_number: fundRefNumber.trim() || null,
+          notes: fundNotes.trim() || null,
+          ...(resolvedDate ? { entry_date: resolvedDate } : {}),
+        };
+        await api.expenses.updateFund(editingFund.id, payload);
+        toast.success('Fund entry updated', fundCategory);
+      } else {
+        const payload: FundEntryCreatePayload = {
+          category: fundCategory,
+          amount: Math.round(parsedAmount * 100) / 100,
+          recorded_by: cleanRecordedBy,
+          reference_number: fundRefNumber.trim() || null,
+          notes: fundNotes.trim() || null,
+          ...(resolvedDate ? { entry_date: resolvedDate } : {}),
+        };
+        await api.expenses.createFund(payload);
+        toast.success('Additional fund recorded', fundCategory);
+      }
+      setFundModalOpen(false);
+      await loadSummaryAndCommittee();
     } catch (err) {
-      toast.error(
-        'Failed to delete voucher',
-        err instanceof ApiError ? err.message : 'Please try again.'
-      );
+      setFundFormError(err instanceof ApiError ? err.message : 'Failed to save fund entry.');
     } finally {
-      setDeletingVoucher(false);
+      setSavingFund(false);
     }
   };
+
+  const fundsTotal = useMemo(
+    () => funds.reduce((sum, item) => sum + item.amount, 0),
+    [funds]
+  );
 
   const categoryTotals = useMemo(() => {
     return categories.reduce(
@@ -679,7 +764,7 @@ export const ExpensesPage: React.FC = () => {
               <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-500">
                 Total Cash In
               </span>
-              <span className="text-[11px] font-medium text-stone-400">Reg + Churches</span>
+              <span className="text-[11px] font-medium text-stone-400">Reg + Churches + Funds</span>
             </div>
             <p className="mt-1.5 text-xl font-extrabold tracking-tight tabular-nums text-stone-900 sm:text-2xl">
               {formatCurrency(cashFlow.total_cash_in)}
@@ -786,6 +871,28 @@ export const ExpensesPage: React.FC = () => {
             }`}
           >
             {categories.length}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('funds')}
+          className={`inline-flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold transition ${
+            activeTab === 'funds'
+              ? 'border-[#8f4e0c] text-[#5a3208]'
+              : 'border-transparent text-stone-500 hover:text-stone-900'
+          }`}
+        >
+          <Banknote className="h-4 w-4" />
+          Additional Funds
+          <span
+            className={`rounded-full px-2 py-0.5 text-xs tabular-nums ${
+              activeTab === 'funds'
+                ? 'bg-amber-100 text-[#7a440b]'
+                : 'bg-stone-100 text-stone-600'
+            }`}
+          >
+            {funds.length}
           </span>
         </button>
 
@@ -1012,14 +1119,6 @@ export const ExpensesPage: React.FC = () => {
                         >
                           <Pencil className="h-4 w-4" />
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => setDeleteTarget(v)}
-                          className="rounded-lg p-1.5 text-stone-400 transition hover:bg-rose-50 hover:text-rose-600"
-                          title="Delete voucher"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
                       </div>
                     </td>
                   </tr>
@@ -1156,7 +1255,113 @@ export const ExpensesPage: React.FC = () => {
       </div>
       )}
 
-      {/* Tab 3: Cash Flow Breakdown */}
+      {/* Tab 3: Additional Funds */}
+      {activeTab === 'funds' && (
+        <div className="fi-card overflow-hidden">
+          <div className="flex flex-col justify-between gap-3 border-b border-stone-100 px-6 py-4 sm:flex-row sm:items-center">
+            <div>
+              <h2 className="text-base font-bold text-stone-900">
+                Additional Funds &amp; Income
+              </h2>
+              <p className="text-xs text-stone-500">
+                Record Tithes &amp; Offering, Merchandise Income, Love Gifts, or other district income. Automatically included in Total Cash In.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800 ring-1 ring-inset ring-emerald-200">
+                <Banknote className="h-3.5 w-3.5 text-emerald-700" />
+                Total Added: {formatCurrency(fundsTotal)}
+              </span>
+              <button
+                type="button"
+                onClick={openCreateFundModal}
+                className="fi-btn-primary"
+              >
+                <Plus className="h-4 w-4" />
+                Record Fund
+              </button>
+            </div>
+          </div>
+
+          {funds.length === 0 ? (
+            <EmptyState
+              icon={<Banknote className="h-6 w-6" />}
+              title="No additional funds recorded yet"
+              description="Record tithes & offering, merchandise sales, love gifts, or other income to include them in Cash In."
+              action={
+                <button
+                  type="button"
+                  onClick={openCreateFundModal}
+                  className="fi-btn-primary"
+                >
+                  <Plus className="h-4 w-4" />
+                  Record Fund
+                </button>
+              }
+            />
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="min-w-full divide-y divide-stone-200/80 text-left text-sm">
+                <thead className="bg-stone-50/80 text-[11px] font-semibold uppercase tracking-wider text-stone-500">
+                  <tr>
+                    <th className="px-6 py-3">Date</th>
+                    <th className="px-4 py-3">Category</th>
+                    <th className="px-4 py-3">Reference #</th>
+                    <th className="px-4 py-3">Recorded By</th>
+                    <th className="px-4 py-3">Notes</th>
+                    <th className="px-4 py-3 text-right">Amount</th>
+                    <th className="px-6 py-3 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-stone-100 bg-white">
+                  {funds.map((f) => (
+                    <tr key={f.id} className="transition hover:bg-amber-50/30">
+                      <td className="whitespace-nowrap px-6 py-3.5 text-xs text-stone-500">
+                        {formatDate(f.entry_date)}
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <span className="inline-flex rounded-full bg-amber-100/80 px-2.5 py-0.5 text-xs font-semibold text-[#7a440b]">
+                          {f.category}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3.5 text-xs text-stone-600">
+                        {f.reference_number ? (
+                          <span className="rounded bg-stone-100 px-1.5 py-0.5 font-mono text-stone-700">
+                            {f.reference_number}
+                          </span>
+                        ) : (
+                          <span className="italic text-stone-400">—</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3.5 font-medium text-stone-800">
+                        {f.recorded_by}
+                      </td>
+                      <td className="max-w-xs truncate px-4 py-3.5 text-xs text-stone-500" title={f.notes || ''}>
+                        {f.notes || '—'}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3.5 text-right font-bold tabular-nums text-emerald-700">
+                        {formatCurrency(f.amount)}
+                      </td>
+                      <td className="whitespace-nowrap px-6 py-3.5 text-right">
+                        <button
+                          type="button"
+                          onClick={() => openEditFundModal(f)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-stone-700 transition hover:border-amber-300 hover:bg-amber-50 hover:text-amber-900"
+                        >
+                          <Pencil className="h-3.5 w-3.5 text-amber-700" />
+                          Edit
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Tab 4: Cash Flow Breakdown */}
       {activeTab === 'cashflow' && cashFlow && (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
           {/* Cash In Card */}
@@ -1164,7 +1369,7 @@ export const ExpensesPage: React.FC = () => {
             <div className="flex items-center justify-between border-b border-stone-100 pb-3">
               <div>
                 <h2 className="text-base font-bold text-stone-900">Cash In (Sources)</h2>
-                <p className="text-xs text-stone-500">Registrations &amp; Church Contributions</p>
+                <p className="text-xs text-stone-500">Registrations, Churches &amp; Additional Funds</p>
               </div>
               <span className="text-lg font-extrabold tabular-nums text-stone-900">
                 {formatCurrency(cashFlow.total_cash_in)}
@@ -1187,6 +1392,12 @@ export const ExpensesPage: React.FC = () => {
                 <span className="text-stone-600">Church Contributions Paid</span>
                 <span className="whitespace-nowrap shrink-0 font-semibold text-stone-900">
                   {formatCurrency(cashFlow.church_contributions_total)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-stone-600">Additional Funds (Tithes, Merch, Other)</span>
+                <span className="whitespace-nowrap shrink-0 font-semibold text-emerald-700">
+                  {formatCurrency(cashFlow.other_funds_total ?? 0)}
                 </span>
               </div>
             </div>
@@ -1840,20 +2051,125 @@ export const ExpensesPage: React.FC = () => {
         </form>
       </Modal>
 
-      {/* Delete Voucher Confirmation Modal */}
-      <ConfirmModal
-        open={Boolean(deleteTarget)}
-        onClose={() => setDeleteTarget(null)}
-        onConfirm={confirmDeleteVoucher}
-        loading={deletingVoucher}
-        title="Delete Expense Voucher"
-        message={
-          deleteTarget
-            ? `Delete voucher ${deleteTarget.voucher_number} (${deleteTarget.expense_type} — ${formatCurrency(deleteTarget.net_amount)} net)? This will immediately update Cash Flow and category totals.`
-            : ''
+      {/* Record / Edit Additional Fund Modal */}
+      <Modal
+        open={fundModalOpen}
+        onClose={() => setFundModalOpen(false)}
+        title={editingFund ? 'Edit Additional Fund' : 'Record Additional Fund'}
+        size="sm"
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setFundModalOpen(false)}
+              disabled={savingFund}
+              className="fi-btn-secondary"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              form="fund-entry-form"
+              disabled={savingFund}
+              className="fi-btn-primary"
+            >
+              {savingFund ? 'Saving...' : editingFund ? 'Save Changes' : 'Record Fund'}
+            </button>
+          </>
         }
-        confirmLabel="Delete Voucher"
-      />
+      >
+        <form id="fund-entry-form" onSubmit={handleSaveFund} className="space-y-4">
+          {fundFormError && (
+            <div className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{fundFormError}</span>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label className="fi-label">
+                Fund Category <span className="text-rose-500">*</span>
+              </label>
+              <CustomSelect
+                value={fundCategory}
+                onChange={setFundCategory}
+                options={FUND_CATEGORY_OPTIONS}
+                ariaLabel="Fund Category"
+              />
+            </div>
+
+            <div>
+              <label className="fi-label">Date</label>
+              <input
+                type="date"
+                value={fundDateInput}
+                onChange={(e) => setFundDateInput(e.target.value)}
+                className="fi-input"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label className="fi-label">
+                Amount (PHP) <span className="text-rose-500">*</span>
+              </label>
+              <div className="relative">
+                <span className="pointer-events-none absolute left-3 top-2 text-sm font-semibold text-stone-400">
+                  ₱
+                </span>
+                <input
+                  type="number"
+                  required
+                  min={0.01}
+                  step="0.01"
+                  placeholder="0.00"
+                  value={fundAmountInput}
+                  onChange={(e) => setFundAmountInput(e.target.value)}
+                  className="fi-input pl-7 tabular-nums"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="fi-label">Reference / OR # (Optional)</label>
+              <input
+                type="text"
+                placeholder="e.g. OR-2026-101"
+                value={fundRefNumber}
+                onChange={(e) => setFundRefNumber(e.target.value)}
+                className="fi-input"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="fi-label">
+              Recorded / Received By <span className="text-rose-500">*</span>
+            </label>
+            <input
+              type="text"
+              required
+              placeholder="e.g. Jane M. (Treasurer)"
+              value={fundRecordedBy}
+              onChange={(e) => setFundRecordedBy(e.target.value)}
+              className="fi-input"
+            />
+          </div>
+
+          <div>
+            <label className="fi-label">Notes (Optional)</label>
+            <textarea
+              rows={2}
+              placeholder="e.g. Day 1 morning offering, T-shirt sales batch 1..."
+              value={fundNotes}
+              onChange={(e) => setFundNotes(e.target.value)}
+              className="fi-input"
+            />
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 };

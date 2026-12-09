@@ -8,7 +8,16 @@ from sqlalchemy.orm import Session
 
 from app.auth import hash_password
 from app.config import ADMIN_PASSWORD, ADMIN_USERNAME, IS_LOCAL_SQLITE
-from app.models import BudgetCategory, Church, Circuit, Delegate, EventSettings, User, Zone
+from app.models import (
+    BudgetCategory,
+    Church,
+    Circuit,
+    Delegate,
+    EventSettings,
+    PreRegistration,
+    User,
+    Zone,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -191,39 +200,39 @@ NEMD_HIERARCHY: list[tuple[str, list[tuple[str, list[str]]]]] = [
         "Zone 4",
         [
             (
-                "Cluster 1: Agusan Sur Churches",
+                "Judea",
                 [
-                    "Bahbah Alliance Church",
-                    "Barobo Alliance Fellowship",
-                    "Bayugan City Alliance Church",
-                    "Desamparados Alliance Church",
-                    "Marbon Alliance Church",
-                    "Piglawigan Alliance Church",
-                    "San Francisco Alliance Church",
+                    "Bah Bah Alliance Church",
                     "Sibagat Alliance Church",
+                    "Bayugan City Alliance Church",
+                    "Desamparados Alliance Evangelical Church",
+                    "Marbon Alliance Church",
+                    "San Francisco Alliance Church",
+                    "Barobo Alliance Fellowship Center",
                 ],
             ),
             (
-                "Cluster 2",
+                "Jerusalem",
                 [
-                    "Bayabas Alliance Fellowship",
-                    "Mabuhay Alliance Church",
-                    "Madrid Alliance Church",
-                    "Panaosawon Alliance Church",
                     "Tandag City Alliance Church",
+                    "Madrid Christian Alliance Fellowship",
+                    "Mabuhay Alliance Church",
+                    "Panaosawon Alliance Church",
                 ],
             ),
             (
-                "Cluster 3: Agusan Norte/Surigao Norte Churches",
+                "Samaria",
                 [
-                    "Baan Alliance Church",
-                    "Batuan Alliance Fellowship",
                     "Butuan City Alliance Church",
-                    "Cabadbaran City Christian and Missionary Alliance Church",
-                    "Christ the King of Glory Alliance Church",
-                    "Honrado Alliance Church",
-                    "Surigao City Alliance Church",
+                    "Butuan Alliance Fellowship",
+                    "Baan Alliance Church",
+                    "Cabadbaran Christian and Missionary Alliance Church, Inc.",
                     "Talo-ao Alliance Church",
+                    "Honrado Alliance Church",
+                    "Mainit Alliance Church",
+                    "Surigao City Alliance Fellowship",
+                    "Socorro Alliance Church",
+                    "Cabcabon Alliance Church",
                 ],
             ),
         ],
@@ -453,6 +462,89 @@ def ensure_budget_categories_seeded(db: Session) -> None:
         seed_budget_categories(db)
 
 
+def sync_zone4_hierarchy(db: Session) -> None:
+    """Idempotently rename Zone 4 circuits (Judea/Jerusalem/Samaria) and sync church names."""
+    zone4 = db.scalar(select(Zone).where(func.lower(Zone.zone_name) == "zone 4"))
+    if zone4 is None:
+        return
+
+    circuit_renames = {
+        "cluster 1: agusan sur churches": "Judea",
+        "cluster 2": "Jerusalem",
+        "cluster 3: agusan norte/surigao norte churches": "Samaria",
+    }
+    church_renames = {
+        "bahbah alliance church": "Bah Bah Alliance Church",
+        "desamparados alliance church": "Desamparados Alliance Evangelical Church",
+        "barobo alliance fellowship": "Barobo Alliance Fellowship Center",
+        "madrid alliance church": "Madrid Christian Alliance Fellowship",
+        "cabadbaran city christian and missionary alliance church": "Cabadbaran Christian and Missionary Alliance Church, Inc.",
+        "surigao city alliance church": "Surigao City Alliance Fellowship",
+    }
+
+    target_circuits: dict[str, list[str]] = dict(
+        next((circuits for zname, circuits in NEMD_HIERARCHY if zname == "Zone 4"), [])
+    )
+    if not target_circuits:
+        return
+
+    existing_circuits = db.scalars(select(Circuit).where(Circuit.zone_id == zone4.id)).all()
+    changed = False
+
+    # 1. Rename old Cluster circuits to Judea / Jerusalem / Samaria
+    by_lower_name = {c.circuit_name.strip().lower(): c for c in existing_circuits}
+    for old_lower, new_name in circuit_renames.items():
+        if old_lower in by_lower_name and new_name.lower() not in by_lower_name:
+            circ = by_lower_name.pop(old_lower)
+            circ.circuit_name = new_name
+            by_lower_name[new_name.lower()] = circ
+            changed = True
+
+    # 2. Ensure target circuits and their exact churches exist
+    for circ_name, church_names in target_circuits.items():
+        circ = by_lower_name.get(circ_name.lower())
+        if circ is None:
+            circ = Circuit(circuit_name=circ_name, zone_id=zone4.id)
+            db.add(circ)
+            db.flush()
+            by_lower_name[circ_name.lower()] = circ
+            changed = True
+
+        existing_churches = db.scalars(select(Church).where(Church.circuit_id == circ.id)).all()
+        ch_by_lower = {ch.church_name.strip().lower(): ch for ch in existing_churches}
+
+        for old_ch_lower, new_ch_name in church_renames.items():
+            if old_ch_lower in ch_by_lower and new_ch_name.lower() not in ch_by_lower:
+                ch = ch_by_lower.pop(old_ch_lower)
+                ch.church_name = new_ch_name
+                ch_by_lower[new_ch_name.lower()] = ch
+                changed = True
+
+        target_lower_set = {name.lower() for name in church_names}
+        for target_name in church_names:
+            if target_name.lower() not in ch_by_lower:
+                new_ch = Church(church_name=target_name, circuit_id=circ.id)
+                db.add(new_ch)
+                ch_by_lower[target_name.lower()] = new_ch
+                changed = True
+
+        # Safely remove obsolete placeholder churches only if they have zero delegates & zero pre-regs
+        for ch_lower, ch in list(ch_by_lower.items()):
+            if ch_lower not in target_lower_set:
+                del_cnt = db.scalar(select(func.count(Delegate.id)).where(Delegate.church_id == ch.id)) or 0
+                pre_cnt = (
+                    db.scalar(select(func.count(PreRegistration.id)).where(PreRegistration.church_id == ch.id))
+                    or 0
+                )
+                if del_cnt == 0 and pre_cnt == 0:
+                    db.delete(ch)
+                    changed = True
+
+    if changed:
+        db.commit()
+        logger.info("Synced Zone 4 circuits (Judea, Jerusalem, Samaria) and church lists.")
+
+
 def seed_database(db: Session) -> None:
     """Idempotently sync admin user, remove legacy demo users, and seed NEMD hierarchy."""
     get_or_create_event_settings(db)
@@ -483,6 +575,7 @@ def seed_database(db: Session) -> None:
                     password_hash=hash_password(plain_password),
                     is_admin=True,
                     is_active=True,
+                    can_view_finance=True,
                     role_label="System Admin",
                 )
             )
@@ -546,6 +639,8 @@ def seed_database(db: Session) -> None:
             total_circuits,
             total_churches,
         )
+
+    sync_zone4_hierarchy(db)
 
     seed_samples = os.getenv("SEED_SAMPLE_DELEGATES", "false").strip().lower() in ("1", "true", "yes")
     delegates_count = db.scalar(select(func.count(Delegate.id))) or 0

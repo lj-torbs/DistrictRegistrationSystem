@@ -64,6 +64,7 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     is_admin: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    can_view_finance: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     has_completed_tutorial: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     role_label: Mapped[str | None] = mapped_column(String(80), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
@@ -314,3 +315,26 @@ class ExpenseVoucher(Base):
     @property
     def net_amount(self) -> float:
         return round(float(self.amount or 0.0) - float(self.change_returned or 0.0), 2)
+
+
+class FundEntry(Base):
+    """Additional convention fund/income entries (Tithes & Offering, Merchandise Income, etc.)."""
+
+    __tablename__ = "fund_entries"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    category: Mapped[str] = mapped_column(String(80), index=True, nullable=False)
+    amount: Mapped[float] = mapped_column(Float, nullable=False)
+    entry_date: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, index=True, nullable=False
+    )
+    reference_number: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    recorded_by: Mapped[str] = mapped_column(String(150), nullable=False)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_by_user_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
+    )

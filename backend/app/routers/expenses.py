@@ -8,13 +8,14 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
-from app.auth import get_current_user
+from app.auth import get_current_user, require_finance_access
 from app.database import get_db
 from app.models import (
     BudgetCategory,
     Church,
     Delegate,
     ExpenseVoucher,
+    FundEntry,
     PreRegistration,
     User,
     Zone,
@@ -28,9 +29,13 @@ from app.schemas import (
     ExpenseVoucherOut,
     ExpenseVoucherSukliUpdate,
     ExpenseVoucherUpdate,
+    FundEntryCreate,
+    FundEntryOut,
+    FundEntryUpdate,
     WorkingCommitteeMemberOut,
     ZoneCountItem,
     budget_category_to_out,
+    fund_entry_to_out,
     voucher_to_out,
 )
 from app.seed import ensure_budget_categories_seeded, get_or_create_event_settings
@@ -40,7 +45,11 @@ from app.services.pdf_reports import (
     generate_voucher_pdf,
 )
 
-router = APIRouter(prefix="/api/expenses", tags=["Expenses & Cash Flow"])
+router = APIRouter(
+    prefix="/api/expenses",
+    tags=["Expenses & Cash Flow"],
+    dependencies=[Depends(require_finance_access)],
+)
 
 VOUCHER_PREFIX = "V-2026-"
 
@@ -219,6 +228,10 @@ def _build_cash_flow_and_report_context(db: Session) -> tuple[CashFlowSummaryOut
         sum(float(amt) for paid, amt in church_rows if bool(paid) and amt is not None),
         2,
     )
+    other_funds_total = round(
+        float(db.scalar(select(func.coalesce(func.sum(FundEntry.amount), 0.0))) or 0.0),
+        2,
+    )
 
     onsite_amount_total = round(onsite_amount_total, 2)
     prereg_approved_amount_total = round(prereg_approved_amount_total, 2)
@@ -227,8 +240,12 @@ def _build_cash_flow_and_report_context(db: Session) -> tuple[CashFlowSummaryOut
     registration_amount_total = round(
         confirmed_registrations_total + prereg_pending_amount_total, 2
     )
-    total_cash_in = round(registration_amount_total + church_contributions_total, 2)
-    confirmed_cash_in = round(confirmed_registrations_total + church_contributions_total, 2)
+    total_cash_in = round(
+        registration_amount_total + church_contributions_total + other_funds_total, 2
+    )
+    confirmed_cash_in = round(
+        confirmed_registrations_total + church_contributions_total + other_funds_total, 2
+    )
 
     vouchers = db.scalars(select(ExpenseVoucher).order_by(ExpenseVoucher.id.asc())).all()
     total_gross_released = round(sum(float(v.amount or 0.0) for v in vouchers), 2)
@@ -261,6 +278,7 @@ def _build_cash_flow_and_report_context(db: Session) -> tuple[CashFlowSummaryOut
         confirmed_registrations_total=confirmed_registrations_total,
         registration_amount_total=registration_amount_total,
         church_contributions_total=church_contributions_total,
+        other_funds_total=other_funds_total,
         total_cash_in=total_cash_in,
         confirmed_cash_in=confirmed_cash_in,
         total_gross_released=total_gross_released,
@@ -688,3 +706,85 @@ def download_summary_pdf(
             "Content-Disposition": 'inline; filename="sidlak_2026_cash_flow_summary.pdf"'
         },
     )
+
+
+# ---------------------------------------------------------------------------
+# Additional Funds / Income Entries (Tithes & Offering, Merchandise, etc.)
+# ---------------------------------------------------------------------------
+
+
+@router.get("/funds", response_model=list[FundEntryOut])
+def list_fund_entries(
+    category: str | None = Query(default=None),
+    search: str | None = Query(default=None),
+    db: Session = Depends(get_db),
+    _user: User = Depends(require_finance_access),
+) -> list[FundEntryOut]:
+    stmt = select(FundEntry)
+    if category and category.strip():
+        stmt = stmt.where(func.lower(FundEntry.category) == category.strip().lower())
+    if search and search.strip():
+        term = f"%{search.strip().lower()}%"
+        stmt = stmt.where(
+            or_(
+                func.lower(FundEntry.category).like(term),
+                func.lower(FundEntry.recorded_by).like(term),
+                func.lower(func.coalesce(FundEntry.reference_number, "")).like(term),
+                func.lower(func.coalesce(FundEntry.notes, "")).like(term),
+            )
+        )
+    entries = db.scalars(stmt.order_by(FundEntry.entry_date.desc(), FundEntry.id.desc())).all()
+    return [fund_entry_to_out(e) for e in entries]
+
+
+@router.post("/funds", response_model=FundEntryOut, status_code=status.HTTP_201_CREATED)
+def create_fund_entry(
+    payload: FundEntryCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_finance_access),
+) -> FundEntryOut:
+    entry = FundEntry(
+        category=payload.category,
+        amount=round(float(payload.amount), 2),
+        entry_date=payload.entry_date or utcnow(),
+        reference_number=payload.reference_number,
+        recorded_by=payload.recorded_by,
+        notes=payload.notes,
+        created_by_user_id=current_user.id,
+    )
+    db.add(entry)
+    db.commit()
+    db.refresh(entry)
+    return fund_entry_to_out(entry)
+
+
+@router.put("/funds/{fund_id}", response_model=FundEntryOut)
+def update_fund_entry(
+    fund_id: int,
+    payload: FundEntryUpdate,
+    db: Session = Depends(get_db),
+    _user: User = Depends(require_finance_access),
+) -> FundEntryOut:
+    entry = db.get(FundEntry, fund_id)
+    if entry is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Fund entry not found.",
+        )
+    fields_set = payload.model_fields_set
+    if "category" in fields_set and payload.category is not None:
+        entry.category = payload.category
+    if "amount" in fields_set and payload.amount is not None:
+        entry.amount = round(float(payload.amount), 2)
+    if "entry_date" in fields_set and payload.entry_date is not None:
+        entry.entry_date = payload.entry_date
+    if "reference_number" in fields_set:
+        entry.reference_number = payload.reference_number
+    if "recorded_by" in fields_set and payload.recorded_by is not None:
+        entry.recorded_by = payload.recorded_by
+    if "notes" in fields_set:
+        entry.notes = payload.notes
+    entry.updated_at = utcnow()
+    db.commit()
+    db.refresh(entry)
+    return fund_entry_to_out(entry)

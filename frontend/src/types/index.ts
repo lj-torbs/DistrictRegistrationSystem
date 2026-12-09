@@ -49,6 +49,7 @@ export interface User {
   email: string;
   is_admin: boolean;
   is_active: boolean;
+  can_view_finance?: boolean;
   has_completed_tutorial?: boolean;
   role_label?: string | null;
   created_at?: string | null;
@@ -65,6 +66,7 @@ export interface OfficerCreatePayload {
   role_label?: string | null;
   is_admin?: boolean;
   is_active?: boolean;
+  can_view_finance?: boolean;
 }
 
 export interface OfficerUpdatePayload {
@@ -73,6 +75,7 @@ export interface OfficerUpdatePayload {
   role_label?: string | null;
   is_admin?: boolean;
   is_active?: boolean;
+  can_view_finance?: boolean;
 }
 
 export interface OfficerPasswordResetPayload {
@@ -315,6 +318,7 @@ export interface AnalyticsOverview {
   registration_amount_total: number;
   churches_paid_count: number;
   church_contributions_total: number;
+  other_funds_total?: number;
   grand_total_amount: number;
   settings: EventSettings;
   zones: ZoneSummaryItem[];
@@ -408,6 +412,7 @@ export interface CashFlowSummary {
   confirmed_registrations_total: number;
   registration_amount_total: number;
   church_contributions_total: number;
+  other_funds_total?: number;
   total_cash_in: number;
   confirmed_cash_in: number;
   total_gross_released: number;
@@ -419,3 +424,26 @@ export interface CashFlowSummary {
   vouchers_count: number;
   categories: BudgetCategory[];
 }
+
+export interface FundEntry {
+  id: number;
+  category: string;
+  amount: number;
+  entry_date: string;
+  reference_number: string | null;
+  recorded_by: string;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface FundEntryCreatePayload {
+  category: string;
+  amount: number;
+  entry_date?: string | null;
+  reference_number?: string | null;
+  recorded_by: string;
+  notes?: string | null;
+}
+
+export type FundEntryUpdatePayload = Partial<FundEntryCreatePayload>;

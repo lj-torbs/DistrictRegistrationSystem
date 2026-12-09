@@ -10,7 +10,6 @@ import {
   RotateCcw,
   Search,
   SlidersHorizontal,
-  Trash2,
 } from 'lucide-react';
 import { api, ApiError } from '../api/client';
 import type { Church, Circuit, EventSettings, Zone } from '../types';
@@ -18,7 +17,6 @@ import { CustomSelect } from '../components/ui/CustomSelect';
 import { EmptyState } from '../components/ui/EmptyState';
 import { Spinner } from '../components/ui/Spinner';
 import { Modal } from '../components/ui/Modal';
-import { ConfirmModal } from '../components/ui/ConfirmModal';
 import { useToast } from '../context/ToastContext';
 import { formatCurrency, formatDate } from '../utils/format';
 
@@ -56,9 +54,6 @@ export const ChurchesPage: React.FC = () => {
   const [contribError, setContribError] = useState<string | null>(null);
   const [savingContrib, setSavingContrib] = useState(false);
   const contribAmountInputRef = useRef<HTMLInputElement>(null);
-
-  const [deleteTarget, setDeleteTarget] = useState<Church | null>(null);
-  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     const t = window.setTimeout(() => setDebouncedSearch(search), 250);
@@ -250,24 +245,6 @@ export const ChurchesPage: React.FC = () => {
       setFormError(err instanceof ApiError ? err.message : 'Failed to save church.');
     } finally {
       setSaving(false);
-    }
-  };
-
-  const confirmDelete = async () => {
-    if (!deleteTarget) return;
-    setDeleting(true);
-    try {
-      await api.churches.delete(deleteTarget.id);
-      toast.success('Church deleted');
-      setDeleteTarget(null);
-      fetchChurches();
-    } catch (err) {
-      toast.error(
-        'Cannot delete church',
-        err instanceof ApiError ? err.message : 'Delete failed.'
-      );
-    } finally {
-      setDeleting(false);
     }
   };
 
@@ -564,14 +541,6 @@ export const ChurchesPage: React.FC = () => {
                           >
                             <Pencil className="h-4 w-4" />
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => setDeleteTarget(ch)}
-                            className="rounded-lg p-1.5 text-stone-400 transition hover:bg-rose-50 hover:text-rose-600"
-                            title="Delete church"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
                         </div>
                       </td>
                     </tr>
@@ -673,16 +642,16 @@ export const ChurchesPage: React.FC = () => {
                 disabled={!contribPaid}
                 onClick={() => {
                   setContribPaid(true);
-                  setContribAmount('700');
+                  setContribAmount('1000');
                 }}
                 className={`flex items-center justify-between rounded-lg border px-3 py-2 text-left text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
-                  contribPaid && contribAmount === '700'
+                  contribPaid && contribAmount === '1000'
                     ? 'border-amber-500 bg-amber-50 text-amber-950 ring-1 ring-amber-500/30'
                     : 'border-stone-200 bg-white text-stone-700 hover:border-amber-300 hover:bg-amber-50/50'
                 }`}
               >
-                <span>₱700.00 — Established Church (NEMD)</span>
-                <span className="tabular-nums text-amber-800">₱700</span>
+                <span>₱1,000.00 — Established Church (NEMD)</span>
+                <span className="tabular-nums text-amber-800">₱1,000</span>
               </button>
               <button
                 type="button"
@@ -708,7 +677,7 @@ export const ChurchesPage: React.FC = () => {
                   window.setTimeout(() => contribAmountInputRef.current?.focus(), 0);
                 }}
                 className={`flex items-center justify-between rounded-lg border px-3 py-2 text-left text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
-                  contribPaid && contribAmount !== '700' && contribAmount !== '500'
+                  contribPaid && contribAmount !== '1000' && contribAmount !== '500'
                     ? 'border-amber-500 bg-amber-50 text-amber-950 ring-1 ring-amber-500/30'
                     : 'border-stone-200 bg-white text-stone-700 hover:border-amber-300 hover:bg-amber-50/50'
                 }`}
@@ -854,20 +823,6 @@ export const ChurchesPage: React.FC = () => {
           </div>
         </form>
       </Modal>
-
-      <ConfirmModal
-        open={Boolean(deleteTarget)}
-        onClose={() => setDeleteTarget(null)}
-        onConfirm={confirmDelete}
-        loading={deleting}
-        title="Delete Church"
-        message={
-          deleteTarget
-            ? `Delete "${deleteTarget.church_name}"? Churches with existing delegates may fail to delete.`
-            : ''
-        }
-        confirmLabel="Delete"
-      />
     </div>
   );
 };

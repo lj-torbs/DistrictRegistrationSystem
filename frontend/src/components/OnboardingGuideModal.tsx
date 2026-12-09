@@ -55,7 +55,7 @@ const GUIDE_STEPS: GuideStep[] = [
     routeLabel: 'Open Church Checklist',
     highlights: [
       'Filter churches by Zone, Circuit, Search, or Paid / Unpaid status.',
-      'Marking a church Paid requires an OR / Receipt Number and includes 1-click presets for ₱700 (Established) and ₱500 (Church Plant).',
+      'Marking a church Paid requires an OR / Receipt Number and includes 1-click presets for ₱1,000 (Established) and ₱500 (Church Plant).',
       'Paid church contributions flow automatically into Total Cash In and the Excel Church Contributions sheet.',
     ],
     tip: 'Use the progress bar at the top of Churches & Checklist to monitor district collection completion.',
@@ -66,7 +66,7 @@ const GUIDE_STEPS: GuideStep[] = [
     route: '/expenses',
     routeLabel: 'Open Expenses & Cash Flow',
     highlights: [
-      'Use the 3 clean tabs: Expense Vouchers, Budget Categories (9 convention categories), and Cash Flow Breakdown.',
+      'Use the 4 clean tabs: Expense Vouchers, Budget Categories (9 convention categories), Additional Funds (Tithes, Merch, Love Gifts), and Cash Flow Breakdown.',
       'When creating a voucher, select Prepared By and Approved By directly from registered Working Committee delegates and attach multiple receipt numbers.',
       'Click any Voucher # (e.g. V-2026-0001) to record Sukli (change returned) or print an A5 Landscape Voucher PDF.',
     ],

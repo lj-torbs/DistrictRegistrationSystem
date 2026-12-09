@@ -4,6 +4,7 @@ import { AuthProvider } from './context/AuthContext';
 import { ToastProvider } from './context/ToastContext';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { AdminRoute } from './components/AdminRoute';
+import { FinanceRoute } from './components/FinanceRoute';
 import { Layout } from './components/Layout';
 import { LoginPage } from './pages/LoginPage';
 import { PublicPreRegistrationPage } from './pages/PublicPreRegistrationPage';
@@ -41,7 +42,9 @@ export const App: React.FC = () => {
                 <Route path="/zones" element={<ZonesPage />} />
                 <Route path="/circuits" element={<CircuitsPage />} />
                 <Route path="/churches" element={<ChurchesPage />} />
-                <Route path="/expenses" element={<ExpensesPage />} />
+                <Route element={<FinanceRoute />}>
+                  <Route path="/expenses" element={<ExpensesPage />} />
+                </Route>
                 <Route path="/settings" element={<SettingsPage />} />
                 <Route element={<AdminRoute />}>
                   <Route path="/officers" element={<OfficersPage />} />
@@ -50,7 +53,7 @@ export const App: React.FC = () => {
             </Route>
 
             {/* Fallback */}
-            <Route path="/" element={<Navigate to="/dashboard" replace />} />
+            <Route path="/" element={<Navigate to="/pre-registration" replace />} />
             <Route path="*" element={<Navigate to="/dashboard" replace />} />
           </Routes>
         </AuthProvider>

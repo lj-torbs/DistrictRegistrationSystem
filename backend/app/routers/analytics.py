@@ -8,7 +8,15 @@ from sqlalchemy.orm import Session
 
 from app.auth import get_current_user
 from app.database import get_db
-from app.models import Church, Delegate, PreRegistration, User, Zone, compute_age_category
+from app.models import (
+    Church,
+    Delegate,
+    FundEntry,
+    PreRegistration,
+    User,
+    Zone,
+    compute_age_category,
+)
 from app.schemas import (
     VALID_ROLES,
     AgeCategoryCountItem,
@@ -138,6 +146,12 @@ def get_analytics_overview(
         sum(float(amt) for paid, amt in church_rows if bool(paid) and amt is not None),
         2,
     )
+    other_funds_total = round(
+        float(db.scalar(select(func.coalesce(func.sum(FundEntry.amount), 0.0))) or 0.0),
+        2,
+    )
+
+    can_view_finance = bool(_user.is_admin or getattr(_user, "can_view_finance", True))
 
     # Zone summary list
     all_zones = db.scalars(select(Zone).order_by(Zone.id.asc())).all()
@@ -151,7 +165,7 @@ def get_analytics_overview(
             prereg_pending_count=zone_prereg_pending.get(z.id, 0),
             combined_total=zone_confirmed.get(z.id, 0) + zone_prereg_pending.get(z.id, 0),
             pastors_count=zone_pastors.get(z.id, 0),
-            total_amount=round(zone_amount.get(z.id, 0.0), 2),
+            total_amount=round(zone_amount.get(z.id, 0.0), 2) if can_view_finance else 0.0,
         )
         for z in all_zones
     ]
@@ -182,7 +196,19 @@ def get_analytics_overview(
     prereg_pending_amount_total = round(prereg_pending_amount_total, 2)
     confirmed_amount_total = round(onsite_amount_total + prereg_approved_amount_total, 2)
     registration_amount_total = round(confirmed_amount_total + prereg_pending_amount_total, 2)
-    grand_total_amount = round(registration_amount_total + church_contributions_total, 2)
+    grand_total_amount = round(
+        registration_amount_total + church_contributions_total + other_funds_total, 2
+    )
+
+    if not can_view_finance:
+        onsite_amount_total = 0.0
+        prereg_approved_amount_total = 0.0
+        prereg_pending_amount_total = 0.0
+        confirmed_amount_total = 0.0
+        registration_amount_total = 0.0
+        church_contributions_total = 0.0
+        other_funds_total = 0.0
+        grand_total_amount = 0.0
 
     return AnalyticsOverviewOut(
         total_delegates=total_delegates,
@@ -202,6 +228,7 @@ def get_analytics_overview(
         registration_amount_total=registration_amount_total,
         churches_paid_count=churches_paid_count,
         church_contributions_total=church_contributions_total,
+        other_funds_total=other_funds_total,
         grand_total_amount=grand_total_amount,
         settings=settings_to_out(event_settings),
         zones=zones,

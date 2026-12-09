@@ -1,6 +1,6 @@
 import React, { useState } from "react";
-import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
-import { ArrowRight, Eye, EyeOff, Loader2 } from "lucide-react";
+import { Navigate, useLocation, useNavigate } from "react-router-dom";
+import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import { ApiError } from "../api/client";
@@ -183,19 +183,7 @@ export const LoginPage: React.FC = () => {
           </form>
 
           <div style={step(5)} className="login-rise mt-6">
-            <p className="flex items-center gap-3 text-xs text-amber-100">
-              <span className="h-px flex-1 bg-white/25" />
-              Registering as a delegate?
-              <span className="h-px flex-1 bg-white/25" />
-            </p>
-            <Link
-              to="/pre-registration"
-              className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg border border-white/35 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-white/20 focus:outline-none focus-visible:ring-4 focus-visible:ring-white/40"
-            >
-              Open the pre-registration form
-              <ArrowRight className="h-4 w-4" />
-            </Link>
-            <p className="mt-4 text-center text-xs text-amber-100/90">
+            <p className="text-center text-xs text-amber-100/90">
               Staff accounts are provisioned by system administrators.
             </p>
           </div>

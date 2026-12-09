@@ -85,6 +85,7 @@ export const OfficersPage: React.FC = () => {
   const [username, setUsername] = useState('');
   const [roleLabel, setRoleLabel] = useState('');
   const [isAdminValue, setIsAdminValue] = useState('false');
+  const [canViewFinanceValue, setCanViewFinanceValue] = useState('true');
   const [isActiveValue, setIsActiveValue] = useState('true');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -163,6 +164,7 @@ export const OfficersPage: React.FC = () => {
     setUsername('');
     setRoleLabel('');
     setIsAdminValue('false');
+    setCanViewFinanceValue('true');
     setIsActiveValue('true');
     setPassword('');
     setConfirmPassword('');
@@ -178,6 +180,7 @@ export const OfficersPage: React.FC = () => {
     setUsername(officer.email);
     setRoleLabel(officer.role_label || '');
     setIsAdminValue(officer.is_admin ? 'true' : 'false');
+    setCanViewFinanceValue(officer.is_admin || officer.can_view_finance !== false ? 'true' : 'false');
     setIsActiveValue(officer.is_active ? 'true' : 'false');
     setPassword('');
     setConfirmPassword('');
@@ -240,6 +243,7 @@ export const OfficersPage: React.FC = () => {
           email: normalizedUsername,
           role_label: trimmedRole ? trimmedRole : null,
           is_admin: isAdminValue === 'true',
+          can_view_finance: isAdminValue === 'true' ? true : canViewFinanceValue === 'true',
           is_active: isActiveValue === 'true',
         };
         await api.officers.update(editingOfficer.id, payload);
@@ -251,6 +255,7 @@ export const OfficersPage: React.FC = () => {
           password,
           role_label: trimmedRole ? trimmedRole : null,
           is_admin: isAdminValue === 'true',
+          can_view_finance: isAdminValue === 'true' ? true : canViewFinanceValue === 'true',
           is_active: isActiveValue === 'true',
         };
         await api.officers.create(payload);
@@ -531,17 +536,24 @@ export const OfficersPage: React.FC = () => {
                       </td>
 
                       <td className="px-6 py-4">
-                        {officer.is_admin ? (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-amber-300/90 bg-gradient-to-r from-amber-100/90 to-yellow-50 px-2.5 py-0.5 text-xs font-semibold text-[#7a440b]">
-                            <ShieldCheck className="h-3.5 w-3.5 text-amber-600" />
-                            Admin
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-stone-200 bg-stone-100 px-2.5 py-0.5 text-xs font-medium text-stone-700">
-                            <Shield className="h-3.5 w-3.5 text-stone-500" />
-                            Officer
-                          </span>
-                        )}
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {officer.is_admin ? (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-amber-300/90 bg-gradient-to-r from-amber-100/90 to-yellow-50 px-2.5 py-0.5 text-xs font-semibold text-[#7a440b]">
+                              <ShieldCheck className="h-3.5 w-3.5 text-amber-600" />
+                              Admin
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-stone-200 bg-stone-100 px-2.5 py-0.5 text-xs font-medium text-stone-700">
+                              <Shield className="h-3.5 w-3.5 text-stone-500" />
+                              Officer
+                            </span>
+                          )}
+                          {!officer.is_admin && officer.can_view_finance === false && (
+                            <span className="inline-flex items-center rounded-full border border-stone-200 bg-stone-50 px-2 py-0.5 text-[11px] font-medium text-stone-500">
+                              Counts only
+                            </span>
+                          )}
+                        </div>
                       </td>
 
                       <td className="px-6 py-4">
@@ -728,7 +740,10 @@ export const OfficersPage: React.FC = () => {
               <label className="fi-label">Access Level</label>
               <CustomSelect
                 value={isAdminValue}
-                onChange={setIsAdminValue}
+                onChange={(val) => {
+                  setIsAdminValue(val);
+                  if (val === 'true') setCanViewFinanceValue('true');
+                }}
                 options={ACCESS_LEVEL_OPTIONS}
                 disabled={isEditingSelf}
                 ariaLabel="Access Level"
@@ -755,6 +770,31 @@ export const OfficersPage: React.FC = () => {
                 </p>
               )}
             </div>
+          </div>
+
+          <div>
+            <label className="fi-label">Finance &amp; Cash Flow Access (Officer / DYD)</label>
+            <CustomSelect
+              value={isAdminValue === 'true' ? 'true' : canViewFinanceValue}
+              onChange={setCanViewFinanceValue}
+              disabled={isAdminValue === 'true'}
+              options={[
+                {
+                  value: 'true',
+                  label: 'Allowed — Can view Finance, Cash Flow & Totals',
+                },
+                {
+                  value: 'false',
+                  label: 'Restricted — Registration counts only (no ₱ totals)',
+                },
+              ]}
+              ariaLabel="Finance & Cash Flow Access"
+            />
+            <p className="mt-1 text-[11px] text-stone-500">
+              {isAdminValue === 'true'
+                ? 'Administrators always have full Finance & Cash Flow access.'
+                : 'Restrict encoders who only need delegate counts without seeing pesos or vouchers.'}
+            </p>
           </div>
 
           {!editingOfficer && (

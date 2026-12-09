@@ -156,9 +156,14 @@ export const Layout: React.FC = () => {
     });
   };
 
+  const canViewFinance = Boolean(user?.is_admin || user?.can_view_finance !== false);
+  const baseGroups = canViewFinance
+    ? NAV_GROUPS
+    : NAV_GROUPS.filter((g) => g.label !== 'Finance');
+
   const navGroups: NavGroup[] = user?.is_admin
     ? [
-        ...NAV_GROUPS,
+        ...baseGroups,
         {
           label: 'Administration',
           items: [
@@ -170,7 +175,7 @@ export const Layout: React.FC = () => {
           ],
         },
       ]
-    : NAV_GROUPS;
+    : baseGroups;
 
   const pageTitle = ROUTE_TITLES[location.pathname] || 'SIDLAK 2026';
   const roleCaption = user?.role_label || (user?.is_admin ? 'Administrator' : 'Officer');

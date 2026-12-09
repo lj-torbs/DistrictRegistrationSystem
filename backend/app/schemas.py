@@ -11,6 +11,7 @@ from app.models import (
     Delegate,
     EventSettings,
     ExpenseVoucher,
+    FundEntry,
     PreRegistration,
     User,
     compute_age_category,
@@ -139,6 +140,8 @@ class UserOut(BaseModel):
     email: str
     is_admin: bool = False
     is_active: bool = True
+    can_view_finance: bool = True
+    can_view_finance: bool = True
     has_completed_tutorial: bool = False
     role_label: str | None = None
     created_at: datetime | None = None
@@ -168,6 +171,7 @@ class OfficerCreate(BaseModel):
     role_label: str | None = Field(default=None, max_length=80)
     is_admin: bool = False
     is_active: bool = True
+    can_view_finance: bool = True
 
     @field_validator("name", mode="before")
     @classmethod
@@ -210,6 +214,7 @@ class OfficerUpdate(BaseModel):
     role_label: str | None = Field(default=None, max_length=80)
     is_admin: bool | None = None
     is_active: bool | None = None
+    can_view_finance: bool | None = None
 
     @field_validator("name", mode="before")
     @classmethod
@@ -737,6 +742,7 @@ class AnalyticsOverviewOut(BaseModel):
     registration_amount_total: float
     churches_paid_count: int
     church_contributions_total: float
+    other_funds_total: float = 0.0
     grand_total_amount: float
     settings: EventSettingsOut
     zones: list[ZoneCountItem]
@@ -925,6 +931,7 @@ class CashFlowSummaryOut(BaseModel):
     confirmed_registrations_total: float
     registration_amount_total: float
     church_contributions_total: float
+    other_funds_total: float = 0.0
     total_cash_in: float
     confirmed_cash_in: float
     total_gross_released: float
@@ -935,6 +942,78 @@ class CashFlowSummaryOut(BaseModel):
     total_budget_allocated: float
     vouchers_count: int
     categories: list[BudgetCategoryOut]
+
+
+class FundEntryCreate(BaseModel):
+    category: str = Field(min_length=1, max_length=80)
+    amount: float = Field(gt=0)
+    entry_date: datetime | None = None
+    reference_number: str | None = Field(default=None, max_length=120)
+    recorded_by: str = Field(min_length=1, max_length=150)
+    notes: str | None = Field(default=None, max_length=1000)
+
+    @field_validator("category", "recorded_by")
+    @classmethod
+    def strip_required(cls, v: str) -> str:
+        cleaned = v.strip()
+        if not cleaned:
+            raise ValueError("Field cannot be blank.")
+        return cleaned
+
+    @field_validator("reference_number", "notes")
+    @classmethod
+    def strip_optional(cls, v: str | None) -> str | None:
+        return normalize_optional_str(v)
+
+
+class FundEntryUpdate(BaseModel):
+    category: str | None = Field(default=None, min_length=1, max_length=80)
+    amount: float | None = Field(default=None, gt=0)
+    entry_date: datetime | None = None
+    reference_number: str | None = Field(default=None, max_length=120)
+    recorded_by: str | None = Field(default=None, min_length=1, max_length=150)
+    notes: str | None = Field(default=None, max_length=1000)
+
+    @field_validator("category", "recorded_by")
+    @classmethod
+    def strip_required(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        cleaned = v.strip()
+        if not cleaned:
+            raise ValueError("Field cannot be blank.")
+        return cleaned
+
+    @field_validator("reference_number", "notes")
+    @classmethod
+    def strip_optional(cls, v: str | None) -> str | None:
+        return normalize_optional_str(v)
+
+
+class FundEntryOut(BaseModel):
+    id: int
+    category: str
+    amount: float
+    entry_date: datetime
+    reference_number: str | None
+    recorded_by: str
+    notes: str | None
+    created_at: datetime
+    updated_at: datetime
+
+
+def fund_entry_to_out(entry: FundEntry) -> FundEntryOut:
+    return FundEntryOut(
+        id=entry.id,
+        category=entry.category,
+        amount=round(float(entry.amount or 0.0), 2),
+        entry_date=_ensure_utc(entry.entry_date),
+        reference_number=entry.reference_number,
+        recorded_by=entry.recorded_by,
+        notes=entry.notes,
+        created_at=_ensure_utc(entry.created_at),
+        updated_at=_ensure_utc(entry.updated_at),
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -949,6 +1028,7 @@ def user_to_out(user: User) -> UserOut:
         email=user.email,
         is_admin=bool(user.is_admin),
         is_active=bool(user.is_active),
+        can_view_finance=bool(user.is_admin or getattr(user, "can_view_finance", True)),
         has_completed_tutorial=bool(getattr(user, "has_completed_tutorial", False)),
         role_label=user.role_label,
         created_at=_ensure_utc(user.created_at) if user.created_at is not None else None,
@@ -962,6 +1042,7 @@ def officer_to_out(user: User) -> OfficerOut:
         email=user.email,
         is_admin=bool(user.is_admin),
         is_active=bool(user.is_active),
+        can_view_finance=bool(user.is_admin or getattr(user, "can_view_finance", True)),
         has_completed_tutorial=bool(getattr(user, "has_completed_tutorial", False)),
         role_label=user.role_label,
         created_at=_ensure_utc(user.created_at) if user.created_at is not None else None,

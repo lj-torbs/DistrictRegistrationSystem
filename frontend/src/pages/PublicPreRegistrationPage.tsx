@@ -1,12 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
 import {
   AlertCircle,
   Building2,
   CheckCircle2,
   CreditCard,
   ImagePlus,
-  LogIn,
   RotateCcw,
   Send,
   User,
@@ -178,13 +176,6 @@ export const PublicPreRegistrationPage: React.FC = () => {
             </div>
           </div>
 
-          <Link
-            to="/login"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200/90 bg-white px-3 py-1.5 text-xs font-semibold text-stone-700 transition hover:border-amber-400 hover:bg-amber-50 hover:text-amber-900"
-          >
-            <LogIn className="h-3.5 w-3.5" />
-            Staff Login
-          </Link>
         </div>
       </header>
 

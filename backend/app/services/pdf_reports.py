@@ -903,7 +903,11 @@ def generate_summary_pdf(report: SummaryReportData) -> bytes:
             Paragraph(_format_php(cf.church_contributions_total), cell_right),
         ],
         [
-            Paragraph("TOTAL CASH IN (Registrations + Church Contributions)", cell_bold_left),
+            Paragraph("Additional Funds (Tithes &amp; Offering, Merchandise, Other)", cell_left),
+            Paragraph(_format_php(getattr(cf, "other_funds_total", 0.0)), cell_right),
+        ],
+        [
+            Paragraph("TOTAL CASH IN (Registrations + Churches + Other Funds)", cell_bold_left),
             Paragraph(_format_php(cf.total_cash_in), cell_bold_right),
         ],
         [
@@ -951,10 +955,10 @@ def generate_summary_pdf(report: SummaryReportData) -> bytes:
             [
                 ("BACKGROUND", (0, 0), (-1, 0), BRONZE_DARK),
                 ("ROWBACKGROUNDS", (0, 1), (-1, -3), [WHITE, IVORY_TINT]),
-                ("BACKGROUND", (0, 5), (-1, 5), SUNBEAM_LIGHT),
-                ("BACKGROUND", (0, 9), (-1, 9), SUNBEAM_LIGHT),
-                ("BACKGROUND", (0, 10), (-1, 10), ROSE_BG if is_ending_negative else EMERALD_BG),
-                ("BACKGROUND", (0, 11), (-1, 11), ROSE_BG if is_confirmed_negative else IVORY_TINT),
+                ("BACKGROUND", (0, 6), (-1, 6), SUNBEAM_LIGHT),
+                ("BACKGROUND", (0, 10), (-1, 10), SUNBEAM_LIGHT),
+                ("BACKGROUND", (0, 11), (-1, 11), ROSE_BG if is_ending_negative else EMERALD_BG),
+                ("BACKGROUND", (0, 12), (-1, 12), ROSE_BG if is_confirmed_negative else IVORY_TINT),
                 ("GRID", (0, 0), (-1, -1), 0.5, BORDER_GOLD),
                 ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
                 ("TOPPADDING", (0, 0), (-1, -1), 4),

@@ -119,3 +119,13 @@ def require_admin(current_user: User = Depends(get_current_user)) -> User:
             detail="Administrator privileges required.",
         )
     return current_user
+
+
+def require_finance_access(current_user: User = Depends(get_current_user)) -> User:
+    """FastAPI dependency ensuring the user is an admin or officer/DYD with finance access."""
+    if not (current_user.is_admin or getattr(current_user, "can_view_finance", False)):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Officer or DYD finance access is required.",
+        )
+    return current_user
