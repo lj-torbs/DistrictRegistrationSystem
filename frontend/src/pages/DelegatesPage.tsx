@@ -967,25 +967,28 @@ export const DelegatesPage: React.FC = () => {
           )}
 
           <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
-            {/* Left Form Fields */}
+            {/* Left Form Fields — clean symmetrical 2-column grid */}
             <div className="space-y-4 lg:col-span-7">
-              <OrgCascadeSelect
-                zoneId={editForm.zoneId}
-                circuitId={editForm.circuitId}
-                churchId={editForm.churchId}
-                required
-                onMetaChange={setEditOrgMeta}
-                onChange={(next) =>
-                  setEditForm((prev) => ({
-                    ...prev,
-                    zoneId: next.zoneId,
-                    circuitId: next.circuitId,
-                    churchId: next.churchId,
-                  }))
-                }
-              />
+              <div className="rounded-xl border border-stone-200/80 bg-stone-50/50 p-4">
+                <OrgCascadeSelect
+                  layout="stacked"
+                  zoneId={editForm.zoneId}
+                  circuitId={editForm.circuitId}
+                  churchId={editForm.churchId}
+                  required
+                  onMetaChange={setEditOrgMeta}
+                  onChange={(next) =>
+                    setEditForm((prev) => ({
+                      ...prev,
+                      zoneId: next.zoneId,
+                      circuitId: next.circuitId,
+                      churchId: next.churchId,
+                    }))
+                  }
+                />
+              </div>
 
-              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
                   <label className="fi-label">
                     First Name <span className="text-rose-500">*</span>
@@ -1014,10 +1017,8 @@ export const DelegatesPage: React.FC = () => {
                     }
                   />
                 </div>
-              </div>
 
-              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-12">
-                <div className="sm:col-span-5">
+                <div>
                   <label className="fi-label">Middle Name</label>
                   <input
                     type="text"
@@ -1028,7 +1029,7 @@ export const DelegatesPage: React.FC = () => {
                     }
                   />
                 </div>
-                <div className="sm:col-span-3">
+                <div>
                   <label className="fi-label">Suffix</label>
                   <input
                     type="text"
@@ -1040,8 +1041,9 @@ export const DelegatesPage: React.FC = () => {
                     }
                   />
                 </div>
-                <div className="sm:col-span-4">
-                  <label className="fi-label">Nickname</label>
+
+                <div>
+                  <label className="fi-label">Nickname (ID Badge)</label>
                   <input
                     type="text"
                     className="fi-input"
@@ -1051,12 +1053,14 @@ export const DelegatesPage: React.FC = () => {
                     }
                   />
                 </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-12">
-                <div className="sm:col-span-3">
+                <div>
                   <label className="fi-label">
                     Age <span className="text-rose-500">*</span>
+                    {editForm.age && Number(editForm.age) > 0 && (
+                      <span className="ml-1.5 font-normal text-stone-500">
+                        · {computeAgeCategory(Number(editForm.age))}
+                      </span>
+                    )}
                   </label>
                   <input
                     type="number"
@@ -1069,7 +1073,7 @@ export const DelegatesPage: React.FC = () => {
                   />
                 </div>
 
-                <div className="sm:col-span-5">
+                <div>
                   <label className="fi-label">Role</label>
                   <CustomSelect
                     value={editForm.role}
@@ -1083,10 +1087,9 @@ export const DelegatesPage: React.FC = () => {
                     ariaLabel="Role"
                   />
                 </div>
-
-                <div className="sm:col-span-4">
+                <div>
                   <label className="fi-label">Special Tag</label>
-                  <label className="flex h-[38px] cursor-pointer items-center gap-2 rounded-lg border border-amber-900/15 bg-white px-3 text-xs font-medium text-stone-700 shadow-sm transition hover:bg-amber-50/40">
+                  <label className="flex h-[38px] cursor-pointer items-center gap-2.5 rounded-lg border border-amber-900/15 bg-white px-3 text-sm font-medium text-stone-700 shadow-sm transition hover:bg-amber-50/40">
                     <input
                       type="checkbox"
                       checked={editForm.is_pk}
@@ -1095,21 +1098,10 @@ export const DelegatesPage: React.FC = () => {
                       }
                       className="h-4 w-4 rounded border-slate-300 text-amber-600 focus:ring-amber-500"
                     />
-                    <span className="truncate">Pastor&apos;s Kid (PK)</span>
+                    <span>Pastor&apos;s Kid (PK)</span>
                   </label>
                 </div>
-              </div>
 
-              {editForm.age && Number(editForm.age) > 0 && (
-                <p className="-mt-2 text-xs text-stone-500">
-                  Age Category:{' '}
-                  <span className="font-medium text-stone-700">
-                    {computeAgeCategory(Number(editForm.age))}
-                  </span>
-                </p>
-              )}
-
-              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                 <div>
                   <label className="fi-label">Registration Type</label>
                   <CustomSelect
@@ -1133,23 +1125,25 @@ export const DelegatesPage: React.FC = () => {
                     ariaLabel="Registration Type"
                   />
                 </div>
-
                 <div>
                   <div className="mb-1.5 flex items-center justify-between gap-2">
-                    <label className="text-sm font-medium text-stone-700">
+                    <label className="whitespace-nowrap text-sm font-medium text-stone-700">
                       Amount Paid (PHP)
                     </label>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const std = getStandardFee(editForm.registration_type);
-                        setEditForm((p) => ({ ...p, amount_paid: String(std) }));
-                        setEditFeeDirty(false);
-                      }}
-                      className="text-[11px] font-semibold text-amber-700 hover:text-amber-900"
-                    >
-                      Standard ({formatCurrency(getStandardFee(editForm.registration_type))})
-                    </button>
+                    {Number(editForm.amount_paid || 0) !==
+                      getStandardFee(editForm.registration_type) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const std = getStandardFee(editForm.registration_type);
+                          setEditForm((p) => ({ ...p, amount_paid: String(std) }));
+                          setEditFeeDirty(false);
+                        }}
+                        className="whitespace-nowrap text-xs font-semibold text-amber-700 hover:text-amber-900"
+                      >
+                        Reset ({formatCurrency(getStandardFee(editForm.registration_type))})
+                      </button>
+                    )}
                   </div>
                   <div className="relative">
                     <span className="pointer-events-none absolute left-3 top-2 text-sm font-semibold text-stone-400">
@@ -1169,9 +1163,7 @@ export const DelegatesPage: React.FC = () => {
                     />
                   </div>
                 </div>
-              </div>
 
-              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                 <div>
                   <label className="fi-label">Fee Note / Remarks</label>
                   <input
@@ -1184,7 +1176,6 @@ export const DelegatesPage: React.FC = () => {
                     }
                   />
                 </div>
-
                 <div>
                   <label className="fi-label">Medical / Dietary Concerns</label>
                   <input
