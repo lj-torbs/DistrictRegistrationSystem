@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { api, ApiError } from '../api/client';
+import { enqueueOfflineSubmission, isOfflineOrNetworkError } from '../utils/offlineSync';
 import type { DelegateRole, EventSettings, PreRegistration } from '../types';
 import { DELEGATE_ROLES } from '../types';
 import { OrgCascadeSelect, type OrgSelectionMeta } from '../components/ui/OrgCascadeSelect';
@@ -61,41 +62,80 @@ const STEP_ITEMS: { id: WizardStep; title: string; short: string; mobileOnly?: b
   { id: 4, title: 'Summary', short: 'Summary', mobileOnly: true },
 ];
 
+const PREREG_DRAFT_KEY = 'sidlak_prereg_wizard_draft_v1';
+
+interface PreRegWizardDraft {
+  step: WizardStep;
+  regMode: RegMode;
+  org: { zoneId: string; circuitId: string; churchId: string };
+  orgMeta: OrgSelectionMeta;
+  firstName: string;
+  lastName: string;
+  middleName: string;
+  suffix: string;
+  nickname: string;
+  age: string;
+  role: DelegateRole;
+  isPk: boolean;
+  concerns: string;
+  groupDelegates: GroupDelegateDraft[];
+  contactNumber: string;
+  amountPaid: string;
+  amountTouched: boolean;
+  referenceNumber: string;
+}
+
+function loadPreRegDraft(): PreRegWizardDraft | null {
+  try {
+    const raw = localStorage.getItem(PREREG_DRAFT_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw) as PreRegWizardDraft;
+  } catch {
+    return null;
+  }
+}
+
 export const PublicPreRegistrationPage: React.FC = () => {
   const navigate = useNavigate();
-  const [step, setStep] = useState<WizardStep>(1);
-  const [regMode, setRegMode] = useState<RegMode>('individual');
+  const [initialDraft] = useState<PreRegWizardDraft | null>(() => loadPreRegDraft());
+  const [step, setStep] = useState<WizardStep>(initialDraft?.step ?? 1);
+  const [regMode, setRegMode] = useState<RegMode>(initialDraft?.regMode ?? 'individual');
 
-  const [org, setOrg] = useState({ zoneId: '', circuitId: '', churchId: '' });
-  const [orgMeta, setOrgMeta] = useState<OrgSelectionMeta>({
-    zoneName: '',
-    circuitName: '',
-    churchName: '',
-  });
+  const [org, setOrg] = useState(
+    initialDraft?.org ?? { zoneId: '', circuitId: '', churchId: '' }
+  );
+  const [orgMeta, setOrgMeta] = useState<OrgSelectionMeta>(
+    initialDraft?.orgMeta ?? {
+      zoneName: '',
+      circuitName: '',
+      churchName: '',
+    }
+  );
 
   // Individual fields
-  const [firstName, setFirstName] = useState('');
-  const [lastName, setLastName] = useState('');
-  const [middleName, setMiddleName] = useState('');
-  const [suffix, setSuffix] = useState('');
-  const [nickname, setNickname] = useState('');
-  const [age, setAge] = useState('');
-  const [role, setRole] = useState<DelegateRole>('delegate');
-  const [isPk, setIsPk] = useState(false);
-  const [concerns, setConcerns] = useState('');
+  const [firstName, setFirstName] = useState(initialDraft?.firstName ?? '');
+  const [lastName, setLastName] = useState(initialDraft?.lastName ?? '');
+  const [middleName, setMiddleName] = useState(initialDraft?.middleName ?? '');
+  const [suffix, setSuffix] = useState(initialDraft?.suffix ?? '');
+  const [nickname, setNickname] = useState(initialDraft?.nickname ?? '');
+  const [age, setAge] = useState(initialDraft?.age ?? '');
+  const [role, setRole] = useState<DelegateRole>(initialDraft?.role ?? 'delegate');
+  const [isPk, setIsPk] = useState(initialDraft?.isPk ?? false);
+  const [concerns, setConcerns] = useState(initialDraft?.concerns ?? '');
 
   // Group fields
-  const [groupDelegates, setGroupDelegates] = useState<GroupDelegateDraft[]>(() => [
-    makeEmptyDraft(),
-    makeEmptyDraft(),
-  ]);
+  const [groupDelegates, setGroupDelegates] = useState<GroupDelegateDraft[]>(() =>
+    initialDraft?.groupDelegates && initialDraft.groupDelegates.length > 0
+      ? initialDraft.groupDelegates
+      : [makeEmptyDraft(), makeEmptyDraft()]
+  );
 
   // Shared payment & contact
-  const [contactNumber, setContactNumber] = useState('');
+  const [contactNumber, setContactNumber] = useState(initialDraft?.contactNumber ?? '');
   const [eventSettings, setEventSettings] = useState<EventSettings | null>(null);
-  const [amountPaid, setAmountPaid] = useState('720');
-  const [amountTouched, setAmountTouched] = useState(false);
-  const [referenceNumber, setReferenceNumber] = useState('');
+  const [amountPaid, setAmountPaid] = useState(initialDraft?.amountPaid ?? '720');
+  const [amountTouched, setAmountTouched] = useState(initialDraft?.amountTouched ?? false);
+  const [referenceNumber, setReferenceNumber] = useState(initialDraft?.referenceNumber ?? '');
   const [proofFile, setProofFile] = useState<File | null>(null);
   const [proofPreviewUrl, setProofPreviewUrl] = useState<string | null>(null);
   const [dragActive, setDragActive] = useState(false);
@@ -103,16 +143,69 @@ export const PublicPreRegistrationPage: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submittedList, setSubmittedList] = useState<PreRegistration[] | null>(null);
+  const [submittedOffline, setSubmittedOffline] = useState(false);
 
   useEffect(() => {
     api.public
       .getSettings()
       .then((s) => {
         setEventSettings(s);
-        setAmountPaid(String(s.pre_reg_fee));
+        if (!initialDraft?.amountTouched) {
+          setAmountPaid(String(s.pre_reg_fee));
+        }
       })
       .catch(() => {});
-  }, []);
+  }, [initialDraft]);
+
+  // Persist wizard draft across step navigation & page reloads
+  useEffect(() => {
+    if (submittedList) return;
+    try {
+      const draft: PreRegWizardDraft = {
+        step,
+        regMode,
+        org,
+        orgMeta,
+        firstName,
+        lastName,
+        middleName,
+        suffix,
+        nickname,
+        age,
+        role,
+        isPk,
+        concerns,
+        groupDelegates,
+        contactNumber,
+        amountPaid,
+        amountTouched,
+        referenceNumber,
+      };
+      localStorage.setItem(PREREG_DRAFT_KEY, JSON.stringify(draft));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [
+    submittedList,
+    step,
+    regMode,
+    org,
+    orgMeta,
+    firstName,
+    lastName,
+    middleName,
+    suffix,
+    nickname,
+    age,
+    role,
+    isPk,
+    concerns,
+    groupDelegates,
+    contactNumber,
+    amountPaid,
+    amountTouched,
+    referenceNumber,
+  ]);
 
   const preRegFee = eventSettings?.pre_reg_fee ?? 720;
   const onsiteFee = eventSettings?.onsite_fee ?? 750;
@@ -204,6 +297,12 @@ export const PublicPreRegistrationPage: React.FC = () => {
     handleFileSelect(null);
     setError(null);
     setSubmittedList(null);
+    setSubmittedOffline(false);
+    try {
+      localStorage.removeItem(PREREG_DRAFT_KEY);
+    } catch {
+      // ignore
+    }
   };
 
   const validateStep1 = (): boolean => {
@@ -332,6 +431,7 @@ export const PublicPreRegistrationPage: React.FC = () => {
         }
 
         const created = await api.public.createPreRegistration(fd);
+        setSubmittedOffline(false);
         setSubmittedList([created]);
       } else {
         const payload = groupDelegates.map((d) => ({
@@ -357,11 +457,147 @@ export const PublicPreRegistrationPage: React.FC = () => {
         }
 
         const createdBatch = await api.public.createPreRegistrationBatch(fd);
+        setSubmittedOffline(false);
         setSubmittedList(createdBatch);
       }
 
+      try {
+        localStorage.removeItem(PREREG_DRAFT_KEY);
+      } catch {
+        // ignore
+      }
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
+      if (isOfflineOrNetworkError(err)) {
+        try {
+          if (regMode === 'individual') {
+            const payload = {
+              first_name: firstName.trim(),
+              last_name: lastName.trim(),
+              middle_name: middleName.trim() || '',
+              suffix: suffix.trim() || '',
+              nickname: nickname.trim() || '',
+              age: String(Number(age)),
+              role,
+              is_pk: String(isPk),
+              concerns: concerns.trim() || 'NA',
+              contact_number: contactNumber.trim(),
+              amount_paid: amountPaid !== '' ? String(Number(amountPaid)) : '',
+              reference_number: referenceNumber.trim(),
+              zone_id: org.zoneId,
+              circuit_id: org.circuitId,
+              church_id: org.churchId,
+            };
+            await enqueueOfflineSubmission({
+              kind: 'prereg_single',
+              payload,
+              fileBlob: proofFile || undefined,
+              fileName: proofFile?.name,
+              fileType: proofFile?.type,
+              label: `${firstName.trim()} ${lastName.trim()}`,
+              summary: `${orgMeta.churchName} · ${formatCurrency(Number(amountPaid || preRegFee))}`,
+            });
+            setSubmittedOffline(true);
+            setSubmittedList([
+              {
+                id: Date.now(),
+                first_name: firstName.trim(),
+                last_name: lastName.trim(),
+                middle_name: middleName.trim() || null,
+                suffix: suffix.trim() || '',
+                nickname: nickname.trim() || null,
+                age: Number(age),
+                age_category: computeAgeCategory(Number(age)),
+                role,
+                is_pk: isPk,
+                concerns: concerns.trim() || 'NA',
+                contact_number: contactNumber.trim() || null,
+                amount_paid: Number(amountPaid || preRegFee),
+                reference_number: referenceNumber.trim(),
+                proof_of_payment_url: null,
+                status: 'pending',
+                submission_date: new Date().toISOString(),
+                created_at: new Date().toISOString(),
+                zone_id: Number(org.zoneId),
+                circuit_id: Number(org.circuitId),
+                church_id: Number(org.churchId),
+                zone_name: orgMeta.zoneName,
+                circuit_name: orgMeta.circuitName,
+                church_name: orgMeta.churchName,
+              },
+            ]);
+          } else {
+            const items = groupDelegates.map((d) => ({
+              first_name: d.firstName.trim(),
+              last_name: d.lastName.trim(),
+              middle_name: d.middleName.trim() || null,
+              suffix: d.suffix.trim() || '',
+              nickname: d.nickname.trim() || null,
+              age: Number(d.age),
+              role: d.role,
+              is_pk: d.isPk,
+              concerns: d.concerns.trim() || 'NA',
+            }));
+            const payload = {
+              delegates_json: JSON.stringify(items),
+              contact_number: contactNumber.trim(),
+              amount_paid: amountPaid !== '' ? String(Number(amountPaid)) : '',
+              reference_number: referenceNumber.trim(),
+              zone_id: org.zoneId,
+              circuit_id: org.circuitId,
+              church_id: org.churchId,
+            };
+            await enqueueOfflineSubmission({
+              kind: 'prereg_batch',
+              payload,
+              fileBlob: proofFile || undefined,
+              fileName: proofFile?.name,
+              fileType: proofFile?.type,
+              label: `${items.length} delegates (${orgMeta.churchName})`,
+              summary: `${formatCurrency(Number(amountPaid || expectedGroupTotal))}`,
+            });
+            setSubmittedOffline(true);
+            setSubmittedList(
+              items.map((d, i) => ({
+                id: Date.now() + i,
+                first_name: d.first_name,
+                last_name: d.last_name,
+                middle_name: d.middle_name,
+                suffix: d.suffix,
+                nickname: d.nickname,
+                age: d.age,
+                age_category: computeAgeCategory(d.age),
+                role: d.role,
+                is_pk: d.is_pk,
+                concerns: d.concerns,
+                contact_number: contactNumber.trim() || null,
+                amount_paid: i === 0 ? Number(amountPaid || expectedGroupTotal) : 0,
+                reference_number: referenceNumber.trim(),
+                proof_of_payment_url: null,
+                status: 'pending',
+                submission_date: new Date().toISOString(),
+                created_at: new Date().toISOString(),
+                zone_id: Number(org.zoneId),
+                circuit_id: Number(org.circuitId),
+                church_id: Number(org.churchId),
+                zone_name: orgMeta.zoneName,
+                circuit_name: orgMeta.circuitName,
+                church_name: orgMeta.churchName,
+              }))
+            );
+          }
+          try {
+            localStorage.removeItem(PREREG_DRAFT_KEY);
+          } catch {
+            // ignore
+          }
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          return;
+        } catch {
+          setError('Offline save failed. Please keep this page open until back online.');
+          return;
+        }
+      }
       const msg =
         err instanceof ApiError
           ? err.message
@@ -588,12 +824,16 @@ export const PublicPreRegistrationPage: React.FC = () => {
               </div>
               <div>
                 <h1 className="text-lg font-bold text-stone-900">
-                  {submittedList.length > 1
-                    ? `${submittedList.length} Pre-Registrations Submitted`
-                    : 'Pre-Registration Submitted'}
+                  {submittedOffline
+                    ? 'Saved Offline — Queued for Sync'
+                    : submittedList.length > 1
+                      ? `${submittedList.length} Pre-Registrations Submitted`
+                      : 'Pre-Registration Submitted'}
                 </h1>
                 <p className="text-xs text-stone-500">
-                  Pending verification by the {eventName} registration team.
+                  {submittedOffline
+                    ? 'Your registration is saved safely on this device and will upload automatically once internet returns.'
+                    : `Pending verification by the ${eventName} registration team.`}
                 </p>
               </div>
             </div>

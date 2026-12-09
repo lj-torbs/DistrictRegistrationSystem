@@ -2,6 +2,7 @@ import React from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { ToastProvider } from './context/ToastContext';
+import { OfflineSyncBanner } from './components/OfflineSyncBanner';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { AdminRoute } from './components/AdminRoute';
 import { FinanceRoute } from './components/FinanceRoute';
@@ -24,6 +25,7 @@ export const App: React.FC = () => {
   return (
     <BrowserRouter>
       <ToastProvider>
+        <OfflineSyncBanner />
         <AuthProvider>
           <Routes>
             {/* Public Routes */}

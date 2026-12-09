@@ -38,6 +38,7 @@ import type {
   Zone,
   ZoneChartResponse,
 } from '../types';
+import { cachedGet } from '../utils/offlineSync';
 
 export const TOKEN_STORAGE_KEY = 'zoneid_access_token';
 
@@ -219,12 +220,22 @@ export const api = {
 
   // Public (no auth)
   public: {
-    getSettings: () => request<EventSettings>('/public/settings', { auth: false }),
-    getZones: () => request<PublicZone[]>('/public/zones', { auth: false }),
-    getCircuits: (zone_id?: number | string) =>
-      request<PublicCircuit[]>(`/public/circuits${buildQuery({ zone_id })}`, { auth: false }),
-    getChurches: (circuit_id?: number | string) =>
-      request<PublicChurch[]>(`/public/churches${buildQuery({ circuit_id })}`, { auth: false }),
+    getSettings: () =>
+      cachedGet('public_settings', () => request<EventSettings>('/public/settings', { auth: false })),
+    getZones: () =>
+      cachedGet('public_zones', () => request<PublicZone[]>('/public/zones', { auth: false })),
+    getCircuits: (zone_id?: number | string) => {
+      const q = buildQuery({ zone_id });
+      return cachedGet(`public_circuits_${q || 'all'}`, () =>
+        request<PublicCircuit[]>(`/public/circuits${q}`, { auth: false })
+      );
+    },
+    getChurches: (circuit_id?: number | string) => {
+      const q = buildQuery({ circuit_id });
+      return cachedGet(`public_churches_${q || 'all'}`, () =>
+        request<PublicChurch[]>(`/public/churches${q}`, { auth: false })
+      );
+    },
     createPreRegistration: (formData: FormData) =>
       request<PreRegistration>('/public/pre-registrations', {
         method: 'POST',
@@ -243,14 +254,17 @@ export const api = {
 
   // Dynamic Event & Registration Fee Settings
   settings: {
-    get: () => request<EventSettings>('/settings'),
+    get: () => cachedGet('settings', () => request<EventSettings>('/settings')),
     update: (data: EventSettingsUpdate) =>
       request<EventSettings>('/settings', { method: 'PUT', body: data }),
   },
 
   // Zones
   zones: {
-    list: (search?: string) => request<Zone[]>(`/zones${buildQuery({ search })}`),
+    list: (search?: string) => {
+      const q = buildQuery({ search });
+      return cachedGet(`zones_${q || 'all'}`, () => request<Zone[]>(`/zones${q}`));
+    },
     create: (zone_name: string) =>
       request<Zone>('/zones', { method: 'POST', body: { zone_name } }),
     update: (id: number, zone_name: string) =>
@@ -261,8 +275,10 @@ export const api = {
 
   // Circuits
   circuits: {
-    list: (params?: { zone_id?: number | string; search?: string }) =>
-      request<Circuit[]>(`/circuits${buildQuery(params)}`),
+    list: (params?: { zone_id?: number | string; search?: string }) => {
+      const q = buildQuery(params);
+      return cachedGet(`circuits_${q || 'all'}`, () => request<Circuit[]>(`/circuits${q}`));
+    },
     create: (data: { circuit_name: string; zone_id: number }) =>
       request<Circuit>('/circuits', { method: 'POST', body: data }),
     update: (id: number, data: { circuit_name: string; zone_id: number }) =>
@@ -278,7 +294,10 @@ export const api = {
       zone_id?: number | string;
       contribution_paid?: boolean | string;
       search?: string;
-    }) => request<Church[]>(`/churches${buildQuery(params)}`),
+    }) => {
+      const q = buildQuery(params);
+      return cachedGet(`churches_${q || 'all'}`, () => request<Church[]>(`/churches${q}`));
+    },
     create: (data: { church_name: string; circuit_id: number }) =>
       request<Church>('/churches', { method: 'POST', body: data }),
     update: (id: number, data: { church_name: string; circuit_id: number }) =>

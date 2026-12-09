@@ -22,6 +22,7 @@ import {
   Users,
 } from 'lucide-react';
 import { api, ApiError } from '../api/client';
+import { enqueueOfflineSubmission, isOfflineOrNetworkError } from '../utils/offlineSync';
 import type { DelegateRole, EventSettings, RegistrationType } from '../types';
 import { DELEGATE_ROLES } from '../types';
 import {
@@ -62,6 +63,27 @@ interface SavedLastOrg {
 }
 
 const LAST_ORG_STORAGE_KEY = 'zoneid_last_selected_org';
+const DELEGATE_DRAFT_KEY = 'sidlak_delegate_wizard_draft_v1';
+
+interface DelegateWizardDraft {
+  mode: 'individual' | 'group';
+  wizardStep: 1 | 2 | 3;
+  groupView: 'cards' | 'table';
+  org: { zoneId: string; circuitId: string; churchId: string };
+  orgMeta: OrgSelectionMeta;
+  single: DelegateDraft;
+  group: DelegateDraft[];
+}
+
+function loadDelegateDraft(): DelegateWizardDraft | null {
+  try {
+    const raw = localStorage.getItem(DELEGATE_DRAFT_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw) as DelegateWizardDraft;
+  } catch {
+    return null;
+  }
+}
 const SUFFIX_OPTIONS = ['', 'Jr.', 'Sr.', 'II', 'III', 'IV', 'V'];
 const CONCERN_CHIPS = ['NA', 'Asthma', 'Food Allergy', 'Hypertension', 'Maintenance Meds'];
 
@@ -129,23 +151,29 @@ function loadLastOrg(): SavedLastOrg | null {
 export const CreateDelegatePage: React.FC = () => {
   const navigate = useNavigate();
   const toast = useToast();
+  const [initialDraft] = useState<DelegateWizardDraft | null>(() => loadDelegateDraft());
 
-  const [mode, setMode] = useState<'individual' | 'group'>('individual');
-  const [wizardStep, setWizardStep] = useState<1 | 2 | 3>(1);
-  const [groupView, setGroupView] = useState<'cards' | 'table'>('cards');
-  const [org, setOrg] = useState({ zoneId: '', circuitId: '', churchId: '' });
-  const [orgMeta, setOrgMeta] = useState<OrgSelectionMeta>({
-    zoneName: '',
-    circuitName: '',
-    churchName: '',
-  });
+  const [mode, setMode] = useState<'individual' | 'group'>(initialDraft?.mode ?? 'individual');
+  const [wizardStep, setWizardStep] = useState<1 | 2 | 3>(initialDraft?.wizardStep ?? 1);
+  const [groupView, setGroupView] = useState<'cards' | 'table'>(initialDraft?.groupView ?? 'cards');
+  const [org, setOrg] = useState(
+    initialDraft?.org ?? { zoneId: '', circuitId: '', churchId: '' }
+  );
+  const [orgMeta, setOrgMeta] = useState<OrgSelectionMeta>(
+    initialDraft?.orgMeta ?? {
+      zoneName: '',
+      circuitName: '',
+      churchName: '',
+    }
+  );
   const [lastOrg, setLastOrg] = useState<SavedLastOrg | null>(() => loadLastOrg());
 
-  const [single, setSingle] = useState<DelegateDraft>(() => createEmptyDraft());
-  const [group, setGroup] = useState<DelegateDraft[]>(() => [
-    createEmptyDraft(),
-    createEmptyDraft(),
-  ]);
+  const [single, setSingle] = useState<DelegateDraft>(() => initialDraft?.single ?? createEmptyDraft());
+  const [group, setGroup] = useState<DelegateDraft[]>(() =>
+    initialDraft?.group && initialDraft.group.length > 0
+      ? initialDraft.group
+      : [createEmptyDraft(), createEmptyDraft()]
+  );
   const [submitting, setSubmitting] = useState(false);
   const [submitAction, setSubmitAction] = useState<'summary' | 'another'>('summary');
   const [sessionCount, setSessionCount] = useState(0);
@@ -157,6 +185,24 @@ export const CreateDelegatePage: React.FC = () => {
   useEffect(() => {
     api.settings.get().then(setEventSettings).catch(() => {});
   }, []);
+
+  // Persist wizard draft across step switches and page reloads
+  useEffect(() => {
+    try {
+      const draft: DelegateWizardDraft = {
+        mode,
+        wizardStep,
+        groupView,
+        org,
+        orgMeta,
+        single,
+        group,
+      };
+      localStorage.setItem(DELEGATE_DRAFT_KEY, JSON.stringify(draft));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [mode, wizardStep, groupView, org, orgMeta, single, group]);
 
   const onsiteFee = eventSettings?.onsite_fee ?? 750;
   const preRegFee = eventSettings?.pre_reg_fee ?? 720;
@@ -466,6 +512,11 @@ export const CreateDelegatePage: React.FC = () => {
             'Delegate registered!',
             `${created.first_name} ${created.last_name} added.`
           );
+          try {
+            localStorage.removeItem(DELEGATE_DRAFT_KEY);
+          } catch {
+            // ignore
+          }
           navigate(`/delegates/summary?ids=${created.id}`);
         }
       } else {
@@ -499,9 +550,116 @@ export const CreateDelegatePage: React.FC = () => {
           'Group delegation registered!',
           `Successfully registered ${res.count} delegate(s) for ${orgMeta.churchName || 'selected church'}.`
         );
+        try {
+          localStorage.removeItem(DELEGATE_DRAFT_KEY);
+        } catch {
+          // ignore
+        }
         navigate(`/delegates/summary?ids=${ids}`);
       }
     } catch (err) {
+      if (isOfflineOrNetworkError(err)) {
+        try {
+          if (mode === 'individual') {
+            const standardFee = getStandardFee(single.registration_type);
+            const resolvedAmount =
+              single.amount_paid.trim() !== '' ? Number(single.amount_paid) : standardFee;
+            const payload = {
+              zone_id: Number(org.zoneId),
+              circuit_id: Number(org.circuitId),
+              church_id: Number(org.churchId),
+              first_name: single.first_name.trim(),
+              last_name: single.last_name.trim(),
+              middle_name: single.middle_name.trim() || null,
+              suffix: single.suffix.trim(),
+              nickname: single.nickname.trim() || null,
+              age: Number(single.age),
+              role: single.role,
+              is_pk: single.is_pk,
+              concerns: single.concerns.trim() || 'NA',
+              registration_type: single.registration_type,
+              amount_paid: resolvedAmount,
+              fee_note: single.fee_note.trim() || null,
+            };
+            await enqueueOfflineSubmission({
+              kind: 'delegate',
+              payload,
+              label: `${payload.first_name} ${payload.last_name}`,
+              summary: `${orgMeta.churchName || 'Delegate'} · ${formatCurrency(resolvedAmount)}`,
+            });
+            setSessionCount((c) => c + 1);
+            toast.success(
+              'Saved offline (queued for sync)',
+              `${payload.first_name} ${payload.last_name} will sync automatically when online.`
+            );
+            setSingle(
+              createEmptyDraft({
+                registration_type: 'onsite',
+                amount_paid: String(onsiteFee),
+                fee_note: '',
+                feeDirty: false,
+              })
+            );
+            setWizardStep(submitAction === 'another' ? 2 : 1);
+            if (submitAction !== 'another') {
+              try {
+                localStorage.removeItem(DELEGATE_DRAFT_KEY);
+              } catch {
+                // ignore
+              }
+            }
+          } else {
+            const activeRows = group.filter((d) => !isDraftEmpty(d));
+            const payload = {
+              zone_id: Number(org.zoneId),
+              circuit_id: Number(org.circuitId),
+              church_id: Number(org.churchId),
+              delegates: activeRows.map((d) => {
+                const standardFee = getStandardFee(d.registration_type);
+                const resolvedAmount =
+                  d.amount_paid.trim() !== '' ? Number(d.amount_paid) : standardFee;
+                return {
+                  first_name: d.first_name.trim(),
+                  last_name: d.last_name.trim(),
+                  middle_name: d.middle_name.trim() || null,
+                  suffix: d.suffix.trim(),
+                  nickname: d.nickname.trim() || null,
+                  age: Number(d.age),
+                  role: d.role,
+                  is_pk: d.is_pk,
+                  concerns: d.concerns.trim() || 'NA',
+                  registration_type: d.registration_type,
+                  amount_paid: resolvedAmount,
+                  fee_note: d.fee_note.trim() || null,
+                };
+              }),
+            };
+            await enqueueOfflineSubmission({
+              kind: 'delegate_batch',
+              payload,
+              label: `${activeRows.length} delegates (${orgMeta.churchName || 'Group'})`,
+              summary: `${formatCurrency(groupEstimatedTotal)}`,
+            });
+            setSessionCount((c) => c + activeRows.length);
+            toast.success(
+              'Group saved offline (queued for sync)',
+              `${activeRows.length} delegate(s) will sync automatically when online.`
+            );
+            setGroup([createEmptyDraft(), createEmptyDraft()]);
+            setWizardStep(1);
+            try {
+              localStorage.removeItem(DELEGATE_DRAFT_KEY);
+            } catch {
+              // ignore
+            }
+          }
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          return;
+        } catch {
+          setError('Unable to save registration offline. Please check browser storage.');
+          return;
+        }
+      }
       const msg =
         err instanceof ApiError
           ? err.message
