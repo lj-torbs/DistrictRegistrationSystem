@@ -45,7 +45,7 @@ export default {
     extend: {
       fontFamily: {
         sans: [
-          'Source Sans 3',
+          'Poppins',
           'ui-sans-serif',
           'system-ui',
           '-apple-system',
@@ -54,7 +54,7 @@ export default {
           'Roboto',
           'sans-serif',
         ],
-        display: ['Cinzel', 'Georgia', 'Cambria', 'Times New Roman', 'serif'],
+        display: ['Poppins', 'ui-sans-serif', 'system-ui', 'sans-serif'],
       },
       colors: {
         ...flipColors,
