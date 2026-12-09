@@ -6,8 +6,10 @@ import {
   Check,
   CheckCircle2,
   ImagePlus,
+  Plus,
   RotateCcw,
   Send,
+  Trash2,
   X,
 } from 'lucide-react';
 import { api, ApiError } from '../api/client';
@@ -23,16 +25,44 @@ import {
 } from '../utils/format';
 
 type WizardStep = 1 | 2 | 3 | 4;
+type RegMode = 'individual' | 'group';
+
+interface GroupDelegateDraft {
+  key: string;
+  firstName: string;
+  lastName: string;
+  middleName: string;
+  suffix: string;
+  nickname: string;
+  age: string;
+  role: DelegateRole;
+  isPk: boolean;
+  concerns: string;
+}
+
+const makeEmptyDraft = (): GroupDelegateDraft => ({
+  key: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+  firstName: '',
+  lastName: '',
+  middleName: '',
+  suffix: '',
+  nickname: '',
+  age: '',
+  role: 'delegate',
+  isPk: false,
+  concerns: '',
+});
 
 const STEP_ITEMS: { id: WizardStep; title: string; short: string; mobileOnly?: boolean }[] = [
   { id: 1, title: 'Church', short: 'Church' },
-  { id: 2, title: 'Personal Details', short: 'Details' },
+  { id: 2, title: 'Delegates', short: 'Details' },
   { id: 3, title: 'Payment', short: 'Payment' },
   { id: 4, title: 'Summary', short: 'Summary', mobileOnly: true },
 ];
 
 export const PublicPreRegistrationPage: React.FC = () => {
   const [step, setStep] = useState<WizardStep>(1);
+  const [regMode, setRegMode] = useState<RegMode>('individual');
 
   const [org, setOrg] = useState({ zoneId: '', circuitId: '', churchId: '' });
   const [orgMeta, setOrgMeta] = useState<OrgSelectionMeta>({
@@ -40,6 +70,8 @@ export const PublicPreRegistrationPage: React.FC = () => {
     circuitName: '',
     churchName: '',
   });
+
+  // Individual fields
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [middleName, setMiddleName] = useState('');
@@ -49,9 +81,18 @@ export const PublicPreRegistrationPage: React.FC = () => {
   const [role, setRole] = useState<DelegateRole>('delegate');
   const [isPk, setIsPk] = useState(false);
   const [concerns, setConcerns] = useState('');
+
+  // Group fields
+  const [groupDelegates, setGroupDelegates] = useState<GroupDelegateDraft[]>(() => [
+    makeEmptyDraft(),
+    makeEmptyDraft(),
+  ]);
+
+  // Shared payment & contact
   const [contactNumber, setContactNumber] = useState('');
   const [eventSettings, setEventSettings] = useState<EventSettings | null>(null);
   const [amountPaid, setAmountPaid] = useState('720');
+  const [amountTouched, setAmountTouched] = useState(false);
   const [referenceNumber, setReferenceNumber] = useState('');
   const [proofFile, setProofFile] = useState<File | null>(null);
   const [proofPreviewUrl, setProofPreviewUrl] = useState<string | null>(null);
@@ -59,7 +100,7 @@ export const PublicPreRegistrationPage: React.FC = () => {
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [submitted, setSubmitted] = useState<PreRegistration | null>(null);
+  const [submittedList, setSubmittedList] = useState<PreRegistration[] | null>(null);
 
   useEffect(() => {
     api.public
@@ -74,6 +115,45 @@ export const PublicPreRegistrationPage: React.FC = () => {
   const preRegFee = eventSettings?.pre_reg_fee ?? 720;
   const onsiteFee = eventSettings?.onsite_fee ?? 750;
   const eventName = eventSettings?.event_name || 'SIDLAK 2026';
+
+  const delegateCount = regMode === 'group' ? groupDelegates.length : 1;
+  const expectedGroupTotal = preRegFee * delegateCount;
+
+  // Keep default Amount Paid synced with mode/count unless manually edited
+  useEffect(() => {
+    if (!amountTouched) {
+      setAmountPaid(String(expectedGroupTotal));
+    }
+  }, [expectedGroupTotal, amountTouched]);
+
+  const handleModeChange = (nextMode: RegMode) => {
+    setRegMode(nextMode);
+    setAmountTouched(false);
+    setError(null);
+  };
+
+  const updateGroupRow = <K extends keyof GroupDelegateDraft>(
+    key: string,
+    field: K,
+    value: GroupDelegateDraft[K]
+  ) => {
+    setGroupDelegates((prev) =>
+      prev.map((row) => (row.key === key ? { ...row, [field]: value } : row))
+    );
+  };
+
+  const addGroupRow = () => {
+    if (groupDelegates.length >= 50) {
+      setError('Maximum of 50 delegates per group submission.');
+      return;
+    }
+    setGroupDelegates((prev) => [...prev, makeEmptyDraft()]);
+  };
+
+  const removeGroupRow = (key: string) => {
+    if (groupDelegates.length <= 1) return;
+    setGroupDelegates((prev) => prev.filter((row) => row.key !== key));
+  };
 
   const handleFileSelect = (file: File | null) => {
     if (proofPreviewUrl) {
@@ -102,6 +182,7 @@ export const PublicPreRegistrationPage: React.FC = () => {
 
   const resetForm = () => {
     setStep(1);
+    setRegMode('individual');
     setOrg({ zoneId: '', circuitId: '', churchId: '' });
     setOrgMeta({ zoneName: '', circuitName: '', churchName: '' });
     setFirstName('');
@@ -113,12 +194,14 @@ export const PublicPreRegistrationPage: React.FC = () => {
     setRole('delegate');
     setIsPk(false);
     setConcerns('');
+    setGroupDelegates([makeEmptyDraft(), makeEmptyDraft()]);
     setContactNumber('');
+    setAmountTouched(false);
     setAmountPaid(String(eventSettings?.pre_reg_fee ?? 720));
     setReferenceNumber('');
     handleFileSelect(null);
     setError(null);
-    setSubmitted(null);
+    setSubmittedList(null);
   };
 
   const validateStep1 = (): boolean => {
@@ -130,18 +213,43 @@ export const PublicPreRegistrationPage: React.FC = () => {
   };
 
   const validateStep2 = (): boolean => {
-    if (!firstName.trim()) {
-      setError('Please enter your First Name.');
+    if (regMode === 'individual') {
+      if (!firstName.trim()) {
+        setError('Please enter your First Name.');
+        return false;
+      }
+      if (!lastName.trim()) {
+        setError('Please enter your Last Name.');
+        return false;
+      }
+      const parsedAge = Number(age);
+      if (!age.trim() || !Number.isFinite(parsedAge) || parsedAge < 1 || parsedAge > 120) {
+        setError('Please enter a valid Age (1 to 120).');
+        return false;
+      }
+      return true;
+    }
+
+    if (groupDelegates.length === 0) {
+      setError('Please add at least one delegate.');
       return false;
     }
-    if (!lastName.trim()) {
-      setError('Please enter your Last Name.');
-      return false;
-    }
-    const parsedAge = Number(age);
-    if (!age.trim() || !Number.isFinite(parsedAge) || parsedAge < 1 || parsedAge > 120) {
-      setError('Please enter a valid Age (1 to 120).');
-      return false;
+    for (let i = 0; i < groupDelegates.length; i += 1) {
+      const d = groupDelegates[i];
+      const num = i + 1;
+      if (!d.firstName.trim()) {
+        setError(`Delegate #${num}: First Name is required.`);
+        return false;
+      }
+      if (!d.lastName.trim()) {
+        setError(`Delegate #${num}: Last Name is required.`);
+        return false;
+      }
+      const parsedAge = Number(d.age);
+      if (!d.age.trim() || !Number.isFinite(parsedAge) || parsedAge < 1 || parsedAge > 120) {
+        setError(`Delegate #${num}: Please enter a valid Age (1 to 120).`);
+        return false;
+      }
     }
     return true;
   };
@@ -201,27 +309,55 @@ export const PublicPreRegistrationPage: React.FC = () => {
     setSubmitting(true);
     try {
       const fd = new FormData();
-      fd.append('first_name', firstName.trim());
-      fd.append('last_name', lastName.trim());
-      if (middleName.trim()) fd.append('middle_name', middleName.trim());
-      if (suffix.trim()) fd.append('suffix', suffix.trim());
-      if (nickname.trim()) fd.append('nickname', nickname.trim());
-      fd.append('age', String(Number(age)));
-      fd.append('role', role);
-      fd.append('is_pk', String(isPk));
-      fd.append('concerns', concerns.trim() || 'NA');
-      if (contactNumber.trim()) fd.append('contact_number', contactNumber.trim());
-      if (amountPaid !== '') fd.append('amount_paid', String(Number(amountPaid)));
-      if (referenceNumber.trim()) fd.append('reference_number', referenceNumber.trim());
-      fd.append('zone_id', org.zoneId);
-      fd.append('circuit_id', org.circuitId);
-      fd.append('church_id', org.churchId);
-      if (proofFile) {
-        fd.append('proof_of_payment', proofFile);
+      if (regMode === 'individual') {
+        fd.append('first_name', firstName.trim());
+        fd.append('last_name', lastName.trim());
+        if (middleName.trim()) fd.append('middle_name', middleName.trim());
+        if (suffix.trim()) fd.append('suffix', suffix.trim());
+        if (nickname.trim()) fd.append('nickname', nickname.trim());
+        fd.append('age', String(Number(age)));
+        fd.append('role', role);
+        fd.append('is_pk', String(isPk));
+        fd.append('concerns', concerns.trim() || 'NA');
+        if (contactNumber.trim()) fd.append('contact_number', contactNumber.trim());
+        if (amountPaid !== '') fd.append('amount_paid', String(Number(amountPaid)));
+        if (referenceNumber.trim()) fd.append('reference_number', referenceNumber.trim());
+        fd.append('zone_id', org.zoneId);
+        fd.append('circuit_id', org.circuitId);
+        fd.append('church_id', org.churchId);
+        if (proofFile) {
+          fd.append('proof_of_payment', proofFile);
+        }
+
+        const created = await api.public.createPreRegistration(fd);
+        setSubmittedList([created]);
+      } else {
+        const payload = groupDelegates.map((d) => ({
+          first_name: d.firstName.trim(),
+          last_name: d.lastName.trim(),
+          middle_name: d.middleName.trim() || null,
+          suffix: d.suffix.trim() || '',
+          nickname: d.nickname.trim() || null,
+          age: Number(d.age),
+          role: d.role,
+          is_pk: d.isPk,
+          concerns: d.concerns.trim() || 'NA',
+        }));
+        fd.append('delegates_json', JSON.stringify(payload));
+        if (contactNumber.trim()) fd.append('contact_number', contactNumber.trim());
+        if (amountPaid !== '') fd.append('amount_paid', String(Number(amountPaid)));
+        if (referenceNumber.trim()) fd.append('reference_number', referenceNumber.trim());
+        fd.append('zone_id', org.zoneId);
+        fd.append('circuit_id', org.circuitId);
+        fd.append('church_id', org.churchId);
+        if (proofFile) {
+          fd.append('proof_of_payment', proofFile);
+        }
+
+        const createdBatch = await api.public.createPreRegistrationBatch(fd);
+        setSubmittedList(createdBatch);
       }
 
-      const created = await api.public.createPreRegistration(fd);
-      setSubmitted(created);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
       const msg =
@@ -253,7 +389,9 @@ export const PublicPreRegistrationPage: React.FC = () => {
   const parsedAgeNum = Number(age);
   const hasValidAge = Boolean(age.trim() && Number.isFinite(parsedAgeNum) && parsedAgeNum > 0);
   const parsedAmountNum =
-    amountPaid !== '' && Number.isFinite(Number(amountPaid)) ? Number(amountPaid) : preRegFee;
+    amountPaid !== '' && Number.isFinite(Number(amountPaid))
+      ? Number(amountPaid)
+      : expectedGroupTotal;
 
   const renderReceiptSummary = (isMobileReview = false) => (
     <div className="rounded-xl border border-stone-200 bg-white shadow-sm">
@@ -261,14 +399,18 @@ export const PublicPreRegistrationPage: React.FC = () => {
         <h3 className="text-sm font-semibold text-stone-900">
           {isMobileReview ? 'Review Summary' : 'Receipt Summary'}
         </h3>
-        <span className="text-xs font-medium text-stone-500">{eventName}</span>
+        <span className="text-xs font-medium text-stone-500">
+          {regMode === 'group' ? `Group (${delegateCount})` : eventName}
+        </span>
       </div>
 
       <div className="divide-y divide-stone-100 px-5 text-sm">
-        {/* Delegate */}
+        {/* Delegate(s) */}
         <div className="py-3.5">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-stone-400">Delegate</span>
+            <span className="text-xs font-medium text-stone-400">
+              {regMode === 'group' ? `Delegates (${delegateCount})` : 'Delegate'}
+            </span>
             {isMobileReview && (
               <button
                 type="button"
@@ -279,19 +421,41 @@ export const PublicPreRegistrationPage: React.FC = () => {
               </button>
             )}
           </div>
-          <p className="mt-1 font-semibold text-stone-900">
-            {previewFullName || '—'}
-          </p>
-          <p className="mt-0.5 text-xs text-stone-500">
-            {[
-              formatRoleLabel(role),
-              isPk ? 'PK' : null,
-              hasValidAge ? `${parsedAgeNum} yrs (${computeAgeCategory(parsedAgeNum)})` : null,
-              nickname.trim() ? `ID: ${nickname.trim()}` : null,
-            ]
-              .filter(Boolean)
-              .join(' · ')}
-          </p>
+
+          {regMode === 'individual' ? (
+            <>
+              <p className="mt-1 font-semibold text-stone-900">{previewFullName || '—'}</p>
+              <p className="mt-0.5 text-xs text-stone-500">
+                {[
+                  formatRoleLabel(role),
+                  isPk ? 'PK' : null,
+                  hasValidAge ? `${parsedAgeNum} yrs (${computeAgeCategory(parsedAgeNum)})` : null,
+                  nickname.trim() ? `ID: ${nickname.trim()}` : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </p>
+            </>
+          ) : (
+            <ul className="mt-1.5 max-h-48 space-y-1.5 overflow-y-auto pr-1 text-xs">
+              {groupDelegates.map((d, idx) => {
+                const name = [d.firstName.trim(), d.lastName.trim()].filter(Boolean).join(' ');
+                const ageNum = Number(d.age);
+                return (
+                  <li key={d.key} className="flex items-baseline justify-between gap-2">
+                    <span className="truncate font-medium text-stone-800">
+                      {idx + 1}. {name || '—'}
+                    </span>
+                    <span className="shrink-0 text-stone-500">
+                      {formatRoleLabel(d.role)}
+                      {d.age.trim() && Number.isFinite(ageNum) && ageNum > 0 ? ` · ${ageNum}` : ''}
+                      {d.isPk ? ' · PK' : ''}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </div>
 
         {/* Church */}
@@ -308,9 +472,7 @@ export const PublicPreRegistrationPage: React.FC = () => {
               </button>
             )}
           </div>
-          <p className="mt-1 font-medium text-stone-900">
-            {orgMeta.churchName || '—'}
-          </p>
+          <p className="mt-1 font-medium text-stone-900">{orgMeta.churchName || '—'}</p>
           {orgMeta.churchName && (
             <p className="mt-0.5 text-xs text-stone-500">
               {[orgMeta.zoneName, orgMeta.circuitName].filter(Boolean).join(' · ')}
@@ -348,7 +510,7 @@ export const PublicPreRegistrationPage: React.FC = () => {
               {proofFile ? 'Attached' : 'None'}
             </span>
           </div>
-          {concerns.trim() && (
+          {regMode === 'individual' && concerns.trim() && (
             <div className="flex justify-between gap-2">
               <span className="text-stone-500">Concerns</span>
               <span className="text-right text-stone-700">{concerns.trim()}</span>
@@ -359,11 +521,17 @@ export const PublicPreRegistrationPage: React.FC = () => {
         {/* Totals */}
         <div className="space-y-1.5 py-3.5">
           <div className="flex justify-between text-xs text-stone-500">
-            <span>Pre-reg rate (On-site: {formatCurrency(onsiteFee)})</span>
-            <span className="tabular-nums">{formatCurrency(preRegFee)}</span>
+            <span>
+              {regMode === 'group'
+                ? `${delegateCount} × ${formatCurrency(preRegFee)}`
+                : `Pre-reg rate (On-site: ${formatCurrency(onsiteFee)})`}
+            </span>
+            <span className="tabular-nums">{formatCurrency(expectedGroupTotal)}</span>
           </div>
           <div className="flex items-baseline justify-between pt-1">
-            <span className="text-sm font-semibold text-stone-900">Amount Paid</span>
+            <span className="text-sm font-semibold text-stone-900">
+              {regMode === 'group' ? 'Total Amount Paid' : 'Amount Paid'}
+            </span>
             <span className="text-xl font-bold tabular-nums text-[#7a440b]">
               {formatCurrency(parsedAmountNum)}
             </span>
@@ -371,6 +539,11 @@ export const PublicPreRegistrationPage: React.FC = () => {
         </div>
       </div>
     </div>
+  );
+
+  const submittedTotalAmount = (submittedList || []).reduce(
+    (sum, item) => sum + (item.amount_paid ?? 0),
+    0
   );
 
   return (
@@ -403,7 +576,7 @@ export const PublicPreRegistrationPage: React.FC = () => {
       </header>
 
       <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
-        {submitted ? (
+        {submittedList ? (
           /* Success Screen */
           <div className="mx-auto max-w-xl rounded-xl border border-stone-200 bg-white p-6 shadow-sm sm:p-8">
             <div className="flex items-center gap-3">
@@ -412,7 +585,9 @@ export const PublicPreRegistrationPage: React.FC = () => {
               </div>
               <div>
                 <h1 className="text-lg font-bold text-stone-900">
-                  Pre-Registration Submitted
+                  {submittedList.length > 1
+                    ? `${submittedList.length} Pre-Registrations Submitted`
+                    : 'Pre-Registration Submitted'}
                 </h1>
                 <p className="text-xs text-stone-500">
                   Pending verification by the {eventName} registration team.
@@ -420,40 +595,48 @@ export const PublicPreRegistrationPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="mt-5 grid grid-cols-1 gap-3 rounded-lg border border-stone-200 bg-stone-50/70 p-4 text-sm sm:grid-cols-2">
-              <div>
-                <p className="text-xs text-stone-500">Delegate</p>
-                <p className="font-semibold text-stone-900">{formatFullName(submitted)}</p>
+            <div className="mt-5 space-y-3 rounded-lg border border-stone-200 bg-stone-50/70 p-4 text-sm">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <p className="text-xs text-stone-500">Church</p>
+                  <p className="font-medium text-stone-900">{submittedList[0].church_name}</p>
+                  <p className="text-xs text-stone-500">
+                    {submittedList[0].zone_name} · {submittedList[0].circuit_name}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs text-stone-500">Reference # &amp; Total Paid</p>
+                  <p className="font-mono font-medium text-stone-900">
+                    {submittedList[0].reference_number || '—'}
+                  </p>
+                  <p className="text-xs font-semibold tabular-nums text-stone-700">
+                    {formatCurrency(submittedTotalAmount)}
+                  </p>
+                </div>
               </div>
-              <div>
-                <p className="text-xs text-stone-500">Church</p>
-                <p className="font-medium text-stone-900">{submitted.church_name}</p>
-                <p className="text-xs text-stone-500">
-                  {submitted.zone_name} · {submitted.circuit_name}
+
+              <div className="border-t border-stone-200 pt-3">
+                <p className="mb-1.5 text-xs text-stone-500">
+                  {submittedList.length > 1 ? 'Registered Delegates' : 'Delegate'}
                 </p>
-              </div>
-              <div>
-                <p className="text-xs text-stone-500">Reference #</p>
-                <p className="font-mono font-medium text-stone-900">
-                  {submitted.reference_number || '—'}
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-stone-500">Amount Paid</p>
-                <p className="font-semibold tabular-nums text-stone-900">
-                  {submitted.amount_paid !== null ? formatCurrency(submitted.amount_paid) : '—'}
-                </p>
+                <ul className="space-y-1">
+                  {submittedList.map((item, idx) => (
+                    <li key={item.id} className="flex items-center justify-between text-xs">
+                      <span className="font-semibold text-stone-900">
+                        {submittedList.length > 1 ? `${idx + 1}. ` : ''}
+                        {formatFullName(item)}
+                      </span>
+                      <span className="text-stone-500">{formatRoleLabel(item.role)}</span>
+                    </li>
+                  ))}
+                </ul>
               </div>
             </div>
 
             <div className="mt-6 flex justify-end">
-              <button
-                type="button"
-                onClick={resetForm}
-                className="fi-btn-primary px-5 py-2.5"
-              >
+              <button type="button" onClick={resetForm} className="fi-btn-primary px-5 py-2.5">
                 <RotateCcw className="h-4 w-4" />
-                Register Another Delegate
+                Register Another
               </button>
             </div>
           </div>
@@ -511,16 +694,14 @@ export const PublicPreRegistrationPage: React.FC = () => {
                                 : 'text-stone-500'
                           }
                         >
-                          <span className="hidden sm:inline">{item.title}</span>
+                          <span className="hidden sm:inline">
+                            {item.id === 2 && regMode === 'individual' ? 'Personal Details' : item.title}
+                          </span>
                           <span className="sm:hidden">{item.short}</span>
                         </span>
                       </button>
                       {idx < STEP_ITEMS.length - 1 && (
-                        <span
-                          className={`text-stone-300 ${
-                            item.id === 3 ? 'lg:hidden' : ''
-                          }`}
-                        >
+                        <span className={`text-stone-300 ${item.id === 3 ? 'lg:hidden' : ''}`}>
                           /
                         </span>
                       )}
@@ -540,15 +721,44 @@ export const PublicPreRegistrationPage: React.FC = () => {
             {/* Main 2-Column Layout */}
             <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
               <form onSubmit={handleFormSubmit} className="space-y-4 lg:col-span-7">
-                {/* Step 1: Church */}
+                {/* Step 1: Church & Mode */}
                 {step === 1 && (
                   <div className="rounded-xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
-                    <h2 className="text-base font-semibold text-stone-900">
-                      Church &amp; District
-                    </h2>
-                    <p className="mb-4 text-xs text-stone-500">
-                      Select your Zone, Circuit/Cluster, and Local Church.
-                    </p>
+                    <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                      <div>
+                        <h2 className="text-base font-semibold text-stone-900">
+                          Church &amp; Registration Type
+                        </h2>
+                        <p className="text-xs text-stone-500">
+                          Choose Individual or Group, then select your church.
+                        </p>
+                      </div>
+
+                      <div className="inline-flex rounded-lg border border-stone-200 bg-stone-50 p-1">
+                        <button
+                          type="button"
+                          onClick={() => handleModeChange('individual')}
+                          className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+                            regMode === 'individual'
+                              ? 'bg-white text-stone-900 shadow-sm'
+                              : 'text-stone-500 hover:text-stone-800'
+                          }`}
+                        >
+                          Individual
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleModeChange('group')}
+                          className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+                            regMode === 'group'
+                              ? 'bg-white text-stone-900 shadow-sm'
+                              : 'text-stone-500 hover:text-stone-800'
+                          }`}
+                        >
+                          Group ({groupDelegates.length})
+                        </button>
+                      </div>
+                    </div>
 
                     <OrgCascadeSelect
                       mode="public"
@@ -567,12 +777,10 @@ export const PublicPreRegistrationPage: React.FC = () => {
                   </div>
                 )}
 
-                {/* Step 2: Personal Details */}
-                {step === 2 && (
+                {/* Step 2: Individual Personal Details OR Group Delegates */}
+                {step === 2 && regMode === 'individual' && (
                   <div className="rounded-xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
-                    <h2 className="text-base font-semibold text-stone-900">
-                      Personal Details
-                    </h2>
+                    <h2 className="text-base font-semibold text-stone-900">Personal Details</h2>
                     <p className="mb-4 text-xs text-stone-500">
                       Enter your details as they should appear on your event ID.
                     </p>
@@ -704,6 +912,187 @@ export const PublicPreRegistrationPage: React.FC = () => {
                   </div>
                 )}
 
+                {step === 2 && regMode === 'group' && (
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between rounded-xl border border-stone-200 bg-white px-5 py-3.5 shadow-sm">
+                      <div>
+                        <h2 className="text-base font-semibold text-stone-900">
+                          Group Delegates ({groupDelegates.length})
+                        </h2>
+                        <p className="text-xs text-stone-500">
+                          Add everyone covered by this payment for {orgMeta.churchName || 'your church'}.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={addGroupRow}
+                        className="fi-btn-secondary px-3 py-1.5 text-xs"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        Add Delegate
+                      </button>
+                    </div>
+
+                    {groupDelegates.map((d, idx) => {
+                      const dAge = Number(d.age);
+                      const dValidAge = Boolean(
+                        d.age.trim() && Number.isFinite(dAge) && dAge > 0
+                      );
+                      return (
+                        <div
+                          key={d.key}
+                          className="rounded-xl border border-stone-200 bg-white p-4 shadow-sm sm:p-5"
+                        >
+                          <div className="mb-3 flex items-center justify-between border-b border-stone-100 pb-2.5">
+                            <span className="text-xs font-semibold text-stone-700">
+                              Delegate #{idx + 1}
+                            </span>
+                            {groupDelegates.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() => removeGroupRow(d.key)}
+                                className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium text-rose-600 hover:bg-rose-50"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                                Remove
+                              </button>
+                            )}
+                          </div>
+
+                          <div className="space-y-3">
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                              <div>
+                                <label className="fi-label">
+                                  First Name <span className="text-rose-500">*</span>
+                                </label>
+                                <input
+                                  type="text"
+                                  required
+                                  placeholder="Juan"
+                                  className="fi-input"
+                                  value={d.firstName}
+                                  onChange={(e) => updateGroupRow(d.key, 'firstName', e.target.value)}
+                                />
+                              </div>
+                              <div>
+                                <label className="fi-label">
+                                  Last Name <span className="text-rose-500">*</span>
+                                </label>
+                                <input
+                                  type="text"
+                                  required
+                                  placeholder="Dela Cruz"
+                                  className="fi-input"
+                                  value={d.lastName}
+                                  onChange={(e) => updateGroupRow(d.key, 'lastName', e.target.value)}
+                                />
+                              </div>
+                            </div>
+
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                              <div>
+                                <label className="fi-label">Middle Name</label>
+                                <input
+                                  type="text"
+                                  placeholder="Optional"
+                                  className="fi-input"
+                                  value={d.middleName}
+                                  onChange={(e) =>
+                                    updateGroupRow(d.key, 'middleName', e.target.value)
+                                  }
+                                />
+                              </div>
+                              <div>
+                                <label className="fi-label">Suffix</label>
+                                <input
+                                  type="text"
+                                  placeholder="Jr., III"
+                                  className="fi-input"
+                                  value={d.suffix}
+                                  onChange={(e) => updateGroupRow(d.key, 'suffix', e.target.value)}
+                                />
+                              </div>
+                              <div>
+                                <label className="fi-label">Nickname (ID)</label>
+                                <input
+                                  type="text"
+                                  placeholder="Optional"
+                                  className="fi-input"
+                                  value={d.nickname}
+                                  onChange={(e) => updateGroupRow(d.key, 'nickname', e.target.value)}
+                                />
+                              </div>
+                            </div>
+
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                              <div>
+                                <label className="fi-label">
+                                  Age <span className="text-rose-500">*</span>
+                                </label>
+                                <div className="flex items-center gap-2">
+                                  <input
+                                    type="number"
+                                    min={1}
+                                    max={120}
+                                    required
+                                    placeholder="19"
+                                    className="fi-input"
+                                    value={d.age}
+                                    onChange={(e) => updateGroupRow(d.key, 'age', e.target.value)}
+                                  />
+                                  {dValidAge && (
+                                    <span className="shrink-0 text-xs text-stone-500">
+                                      {computeAgeCategory(dAge)}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+
+                              <div>
+                                <label className="fi-label">Role</label>
+                                <CustomSelect
+                                  value={d.role}
+                                  onChange={(val) =>
+                                    updateGroupRow(d.key, 'role', val as DelegateRole)
+                                  }
+                                  options={DELEGATE_ROLES.map((r) => ({
+                                    value: r.value,
+                                    label: r.label,
+                                  }))}
+                                  ariaLabel={`Role for delegate ${idx + 1}`}
+                                />
+                              </div>
+
+                              <div className="flex items-end pb-1">
+                                <label className="flex w-full cursor-pointer items-center gap-2 rounded-lg border border-stone-200 bg-stone-50 px-3 py-2 text-xs font-medium text-stone-700">
+                                  <input
+                                    type="checkbox"
+                                    checked={d.isPk}
+                                    onChange={(e) =>
+                                      updateGroupRow(d.key, 'isPk', e.target.checked)
+                                    }
+                                    className="h-4 w-4 rounded border-stone-300 text-amber-600 focus:ring-amber-500"
+                                  />
+                                  Pastor&apos;s Kid (PK)
+                                </label>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+
+                    <button
+                      type="button"
+                      onClick={addGroupRow}
+                      className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-stone-300 bg-white py-2.5 text-xs font-semibold text-stone-700 transition hover:border-amber-400 hover:bg-amber-50/40"
+                    >
+                      <Plus className="h-4 w-4" />
+                      Add Another Delegate
+                    </button>
+                  </div>
+                )}
+
                 {/* Step 3: Payment & Proof */}
                 {step === 3 && (
                   <div className="rounded-xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
@@ -711,7 +1100,9 @@ export const PublicPreRegistrationPage: React.FC = () => {
                       Contact &amp; Payment
                     </h2>
                     <p className="mb-4 text-xs text-stone-500">
-                      Provide your GCash or bank transaction reference and payment screenshot.
+                      {regMode === 'group'
+                        ? `Enter one shared GCash or bank transaction for all ${delegateCount} delegates.`
+                        : 'Provide your GCash or bank transaction reference and payment screenshot.'}
                     </p>
 
                     <div className="space-y-4">
@@ -728,16 +1119,22 @@ export const PublicPreRegistrationPage: React.FC = () => {
                         </div>
                         <div>
                           <label className="fi-label">
-                            Amount Paid (PHP) · Rate: {formatCurrency(preRegFee)}
+                            {regMode === 'group' ? 'Total Amount Paid (PHP)' : 'Amount Paid (PHP)'} ·{' '}
+                            {regMode === 'group'
+                              ? `${delegateCount} × ${formatCurrency(preRegFee)} = ${formatCurrency(expectedGroupTotal)}`
+                              : `Rate: ${formatCurrency(preRegFee)}`}
                           </label>
                           <input
                             type="number"
                             step="0.01"
                             min={0}
-                            placeholder={String(preRegFee)}
+                            placeholder={String(expectedGroupTotal)}
                             className="fi-input tabular-nums"
                             value={amountPaid}
-                            onChange={(e) => setAmountPaid(e.target.value)}
+                            onChange={(e) => {
+                              setAmountTouched(true);
+                              setAmountPaid(e.target.value);
+                            }}
                           />
                         </div>
                       </div>
@@ -837,11 +1234,7 @@ export const PublicPreRegistrationPage: React.FC = () => {
                   )}
 
                   {step < 3 && (
-                    <button
-                      type="button"
-                      onClick={handleNext}
-                      className="fi-btn-primary px-6 py-2.5"
-                    >
+                    <button type="button" onClick={handleNext} className="fi-btn-primary px-6 py-2.5">
                       Continue
                       <ArrowRight className="h-4 w-4" />
                     </button>
@@ -864,7 +1257,11 @@ export const PublicPreRegistrationPage: React.FC = () => {
                         className="fi-btn-primary hidden px-6 py-2.5 lg:inline-flex"
                       >
                         <Send className="h-4 w-4" />
-                        {submitting ? 'Submitting...' : 'Submit Pre-Registration'}
+                        {submitting
+                          ? 'Submitting...'
+                          : regMode === 'group'
+                            ? `Submit ${delegateCount} Delegates`
+                            : 'Submit Pre-Registration'}
                       </button>
                     </>
                   )}

@@ -2,6 +2,7 @@
 
 import csv
 import io
+import json
 from pathlib import Path
 import uuid
 
@@ -253,6 +254,158 @@ async def public_create_pre_registration(
 
     loaded = _load_prereg_or_404(db, prereg.id)
     return prereg_to_out(loaded)
+
+
+@router.post(
+    "/api/public/pre-registrations/batch",
+    response_model=list[PreRegistrationOut],
+    status_code=status.HTTP_201_CREATED,
+)
+async def public_create_pre_registration_batch(
+    delegates_json: str = Form(...),
+    contact_number: str | None = Form(default=None, max_length=30),
+    amount_paid: str | None = Form(default=None, max_length=20),
+    reference_number: str | None = Form(default=None, max_length=100),
+    zone_id: int = Form(...),
+    circuit_id: int = Form(...),
+    church_id: int = Form(...),
+    proof_of_payment: UploadFile | None = File(default=None),
+    db: Session = Depends(get_db),
+) -> list[PreRegistrationOut]:
+    try:
+        raw_items = json.loads(delegates_json)
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Invalid delegates payload.",
+        ) from exc
+
+    if not isinstance(raw_items, list) or len(raw_items) == 0:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Please include at least one delegate in the group.",
+        )
+    if len(raw_items) > 50:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Maximum 50 delegates per batch submission.",
+        )
+
+    cleaned_ref = normalize_optional_str(reference_number)
+    if not cleaned_ref:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Reference Number / Bank Transaction # is required.",
+        )
+
+    parsed_total_amount: float | None = None
+    if amount_paid is not None and str(amount_paid).strip():
+        try:
+            parsed_total_amount = float(str(amount_paid).strip().replace(",", ""))
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="amount_paid must be a valid number.",
+            ) from exc
+        if parsed_total_amount < 0:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="amount_paid cannot be negative.",
+            )
+
+    validated_rows: list[dict] = []
+    for idx, item in enumerate(raw_items, start=1):
+        if not isinstance(item, dict):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"Delegate #{idx} entry is invalid.",
+            )
+        fn = str(item.get("first_name") or "").strip()
+        ln = str(item.get("last_name") or "").strip()
+        if not fn or not ln:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"Delegate #{idx}: first_name and last_name are required.",
+            )
+        try:
+            parsed_age = int(item.get("age"))
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"Delegate #{idx}: valid age is required.",
+            ) from exc
+        if parsed_age < 0 or parsed_age > 120:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"Delegate #{idx}: age must be between 0 and 120.",
+            )
+        try:
+            norm_role = normalize_role(item.get("role"))
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"Delegate #{idx}: {exc}",
+            ) from exc
+
+        concerns_raw = str(item.get("concerns") or "").strip()
+        validated_rows.append(
+            {
+                "first_name": fn[:100],
+                "last_name": ln[:100],
+                "middle_name": normalize_optional_str(item.get("middle_name")),
+                "suffix": normalize_suffix(item.get("suffix")),
+                "nickname": normalize_optional_str(item.get("nickname")),
+                "age": parsed_age,
+                "role": norm_role,
+                "is_pk": parse_bool_flag(str(item.get("is_pk", False)), default=False),
+                "concerns": (concerns_raw[:500] if concerns_raw else "NA"),
+            }
+        )
+
+    validate_org_hierarchy(db, zone_id, circuit_id, church_id)
+    saved_filename = await _save_proof_upload(proof_of_payment)
+    event_settings = get_or_create_event_settings(db)
+
+    count = len(validated_rows)
+    total_amount = (
+        parsed_total_amount
+        if parsed_total_amount is not None
+        else float(event_settings.pre_reg_fee) * count
+    )
+    per_head = round(total_amount / count, 2)
+    remainder = round(total_amount - per_head * count, 2)
+    clean_contact = normalize_optional_str(contact_number)
+    now = utcnow()
+
+    created_ids: list[int] = []
+    for i, row in enumerate(validated_rows):
+        row_amount = round(per_head + (remainder if i == 0 else 0.0), 2)
+        prereg = PreRegistration(
+            first_name=row["first_name"],
+            last_name=row["last_name"],
+            middle_name=row["middle_name"],
+            suffix=row["suffix"],
+            nickname=row["nickname"],
+            age=row["age"],
+            role=row["role"],
+            is_pk=row["is_pk"],
+            concerns=row["concerns"],
+            contact_number=clean_contact,
+            amount_paid=row_amount,
+            reference_number=cleaned_ref,
+            proof_of_payment=saved_filename,
+            status="pending",
+            submission_date=now,
+            zone_id=zone_id,
+            circuit_id=circuit_id,
+            church_id=church_id,
+        )
+        db.add(prereg)
+        db.flush()
+        created_ids.append(prereg.id)
+
+    db.commit()
+    return [prereg_to_out(_load_prereg_or_404(db, pid)) for pid in created_ids]
 
 
 # ---------------------------------------------------------------------------
@@ -653,6 +806,158 @@ def admin_create_pre_registration(
 
     loaded = _load_prereg_or_404(db, prereg.id)
     return prereg_to_out(loaded)
+
+
+@router.post(
+    "/api/public/pre-registrations/batch",
+    response_model=list[PreRegistrationOut],
+    status_code=status.HTTP_201_CREATED,
+)
+async def public_create_pre_registration_batch(
+    delegates_json: str = Form(...),
+    contact_number: str | None = Form(default=None, max_length=30),
+    amount_paid: str | None = Form(default=None, max_length=20),
+    reference_number: str | None = Form(default=None, max_length=100),
+    zone_id: int = Form(...),
+    circuit_id: int = Form(...),
+    church_id: int = Form(...),
+    proof_of_payment: UploadFile | None = File(default=None),
+    db: Session = Depends(get_db),
+) -> list[PreRegistrationOut]:
+    try:
+        raw_items = json.loads(delegates_json)
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Invalid delegates payload.",
+        ) from exc
+
+    if not isinstance(raw_items, list) or len(raw_items) == 0:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Please include at least one delegate in the group.",
+        )
+    if len(raw_items) > 50:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Maximum 50 delegates per batch submission.",
+        )
+
+    cleaned_ref = normalize_optional_str(reference_number)
+    if not cleaned_ref:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Reference Number / Bank Transaction # is required.",
+        )
+
+    parsed_total_amount: float | None = None
+    if amount_paid is not None and str(amount_paid).strip():
+        try:
+            parsed_total_amount = float(str(amount_paid).strip().replace(",", ""))
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="amount_paid must be a valid number.",
+            ) from exc
+        if parsed_total_amount < 0:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="amount_paid cannot be negative.",
+            )
+
+    validated_rows: list[dict] = []
+    for idx, item in enumerate(raw_items, start=1):
+        if not isinstance(item, dict):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"Delegate #{idx} entry is invalid.",
+            )
+        fn = str(item.get("first_name") or "").strip()
+        ln = str(item.get("last_name") or "").strip()
+        if not fn or not ln:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"Delegate #{idx}: first_name and last_name are required.",
+            )
+        try:
+            parsed_age = int(item.get("age"))
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"Delegate #{idx}: valid age is required.",
+            ) from exc
+        if parsed_age < 0 or parsed_age > 120:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"Delegate #{idx}: age must be between 0 and 120.",
+            )
+        try:
+            norm_role = normalize_role(item.get("role"))
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"Delegate #{idx}: {exc}",
+            ) from exc
+
+        concerns_raw = str(item.get("concerns") or "").strip()
+        validated_rows.append(
+            {
+                "first_name": fn[:100],
+                "last_name": ln[:100],
+                "middle_name": normalize_optional_str(item.get("middle_name")),
+                "suffix": normalize_suffix(item.get("suffix")),
+                "nickname": normalize_optional_str(item.get("nickname")),
+                "age": parsed_age,
+                "role": norm_role,
+                "is_pk": parse_bool_flag(str(item.get("is_pk", False)), default=False),
+                "concerns": (concerns_raw[:500] if concerns_raw else "NA"),
+            }
+        )
+
+    validate_org_hierarchy(db, zone_id, circuit_id, church_id)
+    saved_filename = await _save_proof_upload(proof_of_payment)
+    event_settings = get_or_create_event_settings(db)
+
+    count = len(validated_rows)
+    total_amount = (
+        parsed_total_amount
+        if parsed_total_amount is not None
+        else float(event_settings.pre_reg_fee) * count
+    )
+    per_head = round(total_amount / count, 2)
+    remainder = round(total_amount - per_head * count, 2)
+    clean_contact = normalize_optional_str(contact_number)
+    now = utcnow()
+
+    created_ids: list[int] = []
+    for i, row in enumerate(validated_rows):
+        row_amount = round(per_head + (remainder if i == 0 else 0.0), 2)
+        prereg = PreRegistration(
+            first_name=row["first_name"],
+            last_name=row["last_name"],
+            middle_name=row["middle_name"],
+            suffix=row["suffix"],
+            nickname=row["nickname"],
+            age=row["age"],
+            role=row["role"],
+            is_pk=row["is_pk"],
+            concerns=row["concerns"],
+            contact_number=clean_contact,
+            amount_paid=row_amount,
+            reference_number=cleaned_ref,
+            proof_of_payment=saved_filename,
+            status="pending",
+            submission_date=now,
+            zone_id=zone_id,
+            circuit_id=circuit_id,
+            church_id=church_id,
+        )
+        db.add(prereg)
+        db.flush()
+        created_ids.append(prereg.id)
+
+    db.commit()
+    return [prereg_to_out(_load_prereg_or_404(db, pid)) for pid in created_ids]
 
 
 # ---------------------------------------------------------------------------

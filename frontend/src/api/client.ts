@@ -232,6 +232,13 @@ export const api = {
         isFormData: true,
         auth: false,
       }),
+    createPreRegistrationBatch: (formData: FormData) =>
+      request<PreRegistration[]>('/public/pre-registrations/batch', {
+        method: 'POST',
+        body: formData,
+        isFormData: true,
+        auth: false,
+      }),
   },
 
   // Dynamic Event & Registration Fee Settings
