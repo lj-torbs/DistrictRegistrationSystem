@@ -33,7 +33,8 @@ import { EmptyState } from '../components/ui/EmptyState';
 import { Spinner } from '../components/ui/Spinner';
 import { Modal } from '../components/ui/Modal';
 import { ConfirmModal } from '../components/ui/ConfirmModal';
-import { OrgCascadeSelect } from '../components/ui/OrgCascadeSelect';
+import { OrgCascadeSelect, type OrgSelectionMeta } from '../components/ui/OrgCascadeSelect';
+import { LiveIdCardPreview } from '../components/delegates/LiveIdCardPreview';
 import { useToast } from '../context/ToastContext';
 import {
   computeAgeCategory,
@@ -151,6 +152,11 @@ export const DelegatesPage: React.FC = () => {
     churchId: '',
   });
   const [editFeeDirty, setEditFeeDirty] = useState(false);
+  const [editOrgMeta, setEditOrgMeta] = useState<OrgSelectionMeta>({
+    zoneName: '',
+    circuitName: '',
+    churchName: '',
+  });
   const [editError, setEditError] = useState<string | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
 
@@ -330,6 +336,11 @@ export const DelegatesPage: React.FC = () => {
       d.amount_paid !== undefined &&
       Number(d.amount_paid) !== stdFee;
     setEditFeeDirty(hasCustomAmount);
+    setEditOrgMeta({
+      zoneName: d.zone_name || '',
+      circuitName: d.circuit_name || '',
+      churchName: d.church_name || '',
+    });
     setEditForm({
       first_name: d.first_name,
       last_name: d.last_name,
@@ -925,7 +936,7 @@ export const DelegatesPage: React.FC = () => {
         onClose={() => setEditing(null)}
         title="Edit Delegate"
         description={editing ? `Update registration details for ${formatFullName(editing)}` : ''}
-        size="lg"
+        size="2xl"
         footer={
           <>
             <button
@@ -947,7 +958,7 @@ export const DelegatesPage: React.FC = () => {
           </>
         }
       >
-        <form id="edit-delegate-form" onSubmit={handleSaveEdit} className="space-y-5">
+        <form id="edit-delegate-form" onSubmit={handleSaveEdit} className="space-y-4">
           {editError && (
             <div className="flex items-start gap-2.5 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-3 text-sm text-rose-700">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
@@ -955,228 +966,258 @@ export const DelegatesPage: React.FC = () => {
             </div>
           )}
 
-          <OrgCascadeSelect
-            zoneId={editForm.zoneId}
-            circuitId={editForm.circuitId}
-            churchId={editForm.churchId}
-            required
-            onChange={(next) =>
-              setEditForm((prev) => ({
-                ...prev,
-                zoneId: next.zoneId,
-                circuitId: next.circuitId,
-                churchId: next.churchId,
-              }))
-            }
-          />
+          <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+            {/* Left Form Fields */}
+            <div className="space-y-4 lg:col-span-7">
+              <OrgCascadeSelect
+                zoneId={editForm.zoneId}
+                circuitId={editForm.circuitId}
+                churchId={editForm.churchId}
+                required
+                onMetaChange={setEditOrgMeta}
+                onChange={(next) =>
+                  setEditForm((prev) => ({
+                    ...prev,
+                    zoneId: next.zoneId,
+                    circuitId: next.circuitId,
+                    churchId: next.churchId,
+                  }))
+                }
+              />
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-              <label className="fi-label">
-                First Name <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="text"
-                required
-                className="fi-input"
-                value={editForm.first_name}
-                onChange={(e) =>
-                  setEditForm((p) => ({ ...p, first_name: e.target.value }))
-                }
-              />
-            </div>
-            <div>
-              <label className="fi-label">
-                Last Name <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="text"
-                required
-                className="fi-input"
-                value={editForm.last_name}
-                onChange={(e) =>
-                  setEditForm((p) => ({ ...p, last_name: e.target.value }))
-                }
-              />
-            </div>
-            <div>
-              <label className="fi-label">Middle Name</label>
-              <input
-                type="text"
-                className="fi-input"
-                value={editForm.middle_name}
-                onChange={(e) =>
-                  setEditForm((p) => ({ ...p, middle_name: e.target.value }))
-                }
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="fi-label">Suffix</label>
-                <input
-                  type="text"
-                  placeholder="Jr., III"
-                  className="fi-input"
-                  value={editForm.suffix}
-                  onChange={(e) =>
-                    setEditForm((p) => ({ ...p, suffix: e.target.value }))
-                  }
-                />
+              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                <div>
+                  <label className="fi-label">
+                    First Name <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    className="fi-input"
+                    value={editForm.first_name}
+                    onChange={(e) =>
+                      setEditForm((p) => ({ ...p, first_name: e.target.value }))
+                    }
+                  />
+                </div>
+                <div>
+                  <label className="fi-label">
+                    Last Name <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    className="fi-input"
+                    value={editForm.last_name}
+                    onChange={(e) =>
+                      setEditForm((p) => ({ ...p, last_name: e.target.value }))
+                    }
+                  />
+                </div>
               </div>
-              <div>
-                <label className="fi-label">Nickname</label>
-                <input
-                  type="text"
-                  className="fi-input"
-                  value={editForm.nickname}
-                  onChange={(e) =>
-                    setEditForm((p) => ({ ...p, nickname: e.target.value }))
-                  }
-                />
-              </div>
-            </div>
-          </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <div>
-              <label className="fi-label">
-                Age <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="number"
-                min={1}
-                max={120}
-                required
-                className="fi-input"
-                value={editForm.age}
-                onChange={(e) => setEditForm((p) => ({ ...p, age: e.target.value }))}
-              />
+              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-12">
+                <div className="sm:col-span-5">
+                  <label className="fi-label">Middle Name</label>
+                  <input
+                    type="text"
+                    className="fi-input"
+                    value={editForm.middle_name}
+                    onChange={(e) =>
+                      setEditForm((p) => ({ ...p, middle_name: e.target.value }))
+                    }
+                  />
+                </div>
+                <div className="sm:col-span-3">
+                  <label className="fi-label">Suffix</label>
+                  <input
+                    type="text"
+                    placeholder="Jr., III"
+                    className="fi-input"
+                    value={editForm.suffix}
+                    onChange={(e) =>
+                      setEditForm((p) => ({ ...p, suffix: e.target.value }))
+                    }
+                  />
+                </div>
+                <div className="sm:col-span-4">
+                  <label className="fi-label">Nickname</label>
+                  <input
+                    type="text"
+                    className="fi-input"
+                    value={editForm.nickname}
+                    onChange={(e) =>
+                      setEditForm((p) => ({ ...p, nickname: e.target.value }))
+                    }
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-12">
+                <div className="sm:col-span-3">
+                  <label className="fi-label">
+                    Age <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={120}
+                    required
+                    className="fi-input"
+                    value={editForm.age}
+                    onChange={(e) => setEditForm((p) => ({ ...p, age: e.target.value }))}
+                  />
+                </div>
+
+                <div className="sm:col-span-5">
+                  <label className="fi-label">Role</label>
+                  <CustomSelect
+                    value={editForm.role}
+                    onChange={(val) =>
+                      setEditForm((p) => ({ ...p, role: val as DelegateRole }))
+                    }
+                    options={DELEGATE_ROLES.map((r) => ({
+                      value: r.value,
+                      label: r.label,
+                    }))}
+                    ariaLabel="Role"
+                  />
+                </div>
+
+                <div className="sm:col-span-4">
+                  <label className="fi-label">Special Tag</label>
+                  <label className="flex h-[38px] cursor-pointer items-center gap-2 rounded-lg border border-amber-900/15 bg-white px-3 text-xs font-medium text-stone-700 shadow-sm transition hover:bg-amber-50/40">
+                    <input
+                      type="checkbox"
+                      checked={editForm.is_pk}
+                      onChange={(e) =>
+                        setEditForm((p) => ({ ...p, is_pk: e.target.checked }))
+                      }
+                      className="h-4 w-4 rounded border-slate-300 text-amber-600 focus:ring-amber-500"
+                    />
+                    <span className="truncate">Pastor&apos;s Kid (PK)</span>
+                  </label>
+                </div>
+              </div>
+
               {editForm.age && Number(editForm.age) > 0 && (
-                <p className="mt-1 text-xs font-medium text-stone-500">
-                  Category: {computeAgeCategory(Number(editForm.age))}
+                <p className="-mt-2 text-xs text-stone-500">
+                  Age Category:{' '}
+                  <span className="font-medium text-stone-700">
+                    {computeAgeCategory(Number(editForm.age))}
+                  </span>
                 </p>
               )}
-            </div>
 
-            <div>
-              <label className="fi-label">Role</label>
-              <CustomSelect
-                value={editForm.role}
-                onChange={(val) =>
-                  setEditForm((p) => ({ ...p, role: val as DelegateRole }))
-                }
-                options={DELEGATE_ROLES.map((r) => ({
-                  value: r.value,
-                  label: r.label,
-                }))}
-                ariaLabel="Role"
-              />
-            </div>
+              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                <div>
+                  <label className="fi-label">Registration Type</label>
+                  <CustomSelect
+                    value={editForm.registration_type}
+                    onChange={(val) => {
+                      const nextType = val as RegistrationType;
+                      const nextStd = getStandardFee(nextType);
+                      setEditForm((p) => ({
+                        ...p,
+                        registration_type: nextType,
+                        amount_paid: editFeeDirty ? p.amount_paid : String(nextStd),
+                      }));
+                    }}
+                    options={[
+                      { value: 'onsite', label: `On-Site (${formatCurrency(onsiteFee)})` },
+                      {
+                        value: 'pre_registration',
+                        label: `Pre-Registration (${formatCurrency(preRegFee)})`,
+                      },
+                    ]}
+                    ariaLabel="Registration Type"
+                  />
+                </div>
 
-            <div className="flex items-end pb-2">
-              <label className="flex cursor-pointer items-center gap-2.5 text-sm font-medium text-slate-700">
-                <input
-                  type="checkbox"
-                  checked={editForm.is_pk}
-                  onChange={(e) =>
-                    setEditForm((p) => ({ ...p, is_pk: e.target.checked }))
-                  }
-                  className="h-4 w-4 rounded border-slate-300 text-amber-600 focus:ring-amber-500"
-                />
-                Pastor&apos;s Kid (PK)
-              </label>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-              <label className="fi-label">Registration Type</label>
-              <CustomSelect
-                value={editForm.registration_type}
-                onChange={(val) => {
-                  const nextType = val as RegistrationType;
-                  const nextStd = getStandardFee(nextType);
-                  setEditForm((p) => ({
-                    ...p,
-                    registration_type: nextType,
-                    amount_paid: editFeeDirty ? p.amount_paid : String(nextStd),
-                  }));
-                }}
-                options={[
-                  { value: 'onsite', label: `On-Site (${formatCurrency(onsiteFee)})` },
-                  {
-                    value: 'pre_registration',
-                    label: `Pre-Registration (${formatCurrency(preRegFee)})`,
-                  },
-                ]}
-                ariaLabel="Registration Type"
-              />
-            </div>
-            <div>
-              <div className="mb-1.5 flex items-center justify-between gap-2">
-                <label className="text-sm font-medium text-slate-700">
-                  Amount Paid (PHP)
-                </label>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const std = getStandardFee(editForm.registration_type);
-                    setEditForm((p) => ({ ...p, amount_paid: String(std) }));
-                    setEditFeeDirty(false);
-                  }}
-                  className="text-[11px] font-semibold text-amber-700 hover:text-amber-900"
-                >
-                  Use Standard ({formatCurrency(getStandardFee(editForm.registration_type))})
-                </button>
+                <div>
+                  <div className="mb-1.5 flex items-center justify-between gap-2">
+                    <label className="text-sm font-medium text-stone-700">
+                      Amount Paid (PHP)
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const std = getStandardFee(editForm.registration_type);
+                        setEditForm((p) => ({ ...p, amount_paid: String(std) }));
+                        setEditFeeDirty(false);
+                      }}
+                      className="text-[11px] font-semibold text-amber-700 hover:text-amber-900"
+                    >
+                      Standard ({formatCurrency(getStandardFee(editForm.registration_type))})
+                    </button>
+                  </div>
+                  <div className="relative">
+                    <span className="pointer-events-none absolute left-3 top-2 text-sm font-semibold text-stone-400">
+                      ₱
+                    </span>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min={0}
+                      className="fi-input pl-7 tabular-nums"
+                      placeholder={String(getStandardFee(editForm.registration_type))}
+                      value={editForm.amount_paid}
+                      onChange={(e) => {
+                        setEditForm((p) => ({ ...p, amount_paid: e.target.value }));
+                        setEditFeeDirty(true);
+                      }}
+                    />
+                  </div>
+                </div>
               </div>
-              <div className="relative">
-                <span className="pointer-events-none absolute left-3 top-2 text-sm font-semibold text-stone-400">
-                  ₱
-                </span>
-                <input
-                  type="number"
-                  step="0.01"
-                  min={0}
-                  className="fi-input pl-7 tabular-nums"
-                  placeholder={String(getStandardFee(editForm.registration_type))}
-                  value={editForm.amount_paid}
-                  onChange={(e) => {
-                    setEditForm((p) => ({ ...p, amount_paid: e.target.value }));
-                    setEditFeeDirty(true);
-                  }}
-                />
+
+              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                <div>
+                  <label className="fi-label">Fee Note / Remarks</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Discounted / Hangyo, Waived"
+                    className="fi-input"
+                    value={editForm.fee_note}
+                    onChange={(e) =>
+                      setEditForm((p) => ({ ...p, fee_note: e.target.value }))
+                    }
+                  />
+                </div>
+
+                <div>
+                  <label className="fi-label">Medical / Dietary Concerns</label>
+                  <input
+                    type="text"
+                    className="fi-input"
+                    placeholder="NA if none"
+                    value={editForm.concerns}
+                    onChange={(e) =>
+                      setEditForm((p) => ({ ...p, concerns: e.target.value }))
+                    }
+                  />
+                </div>
               </div>
-              <p className="mt-1 text-[11px] text-stone-500">
-                Standard {editForm.registration_type === 'pre_registration' ? 'Pre-Reg' : 'On-Site'} rate:{' '}
-                {formatCurrency(getStandardFee(editForm.registration_type))}
-              </p>
             </div>
-          </div>
 
-          <div>
-            <label className="fi-label">Fee Note / Remarks (e.g. Discounted / Hangyo)</label>
-            <input
-              type="text"
-              placeholder="Optional: Discounted / Hangyo, Scholar, Waived..."
-              className="fi-input"
-              value={editForm.fee_note}
-              onChange={(e) =>
-                setEditForm((p) => ({ ...p, fee_note: e.target.value }))
-              }
-            />
-          </div>
-
-          <div>
-            <label className="fi-label">Medical / Dietary Concerns</label>
-            <textarea
-              rows={2}
-              className="fi-input"
-              placeholder="NA if none"
-              value={editForm.concerns}
-              onChange={(e) =>
-                setEditForm((p) => ({ ...p, concerns: e.target.value }))
-              }
-            />
+            {/* Right Live ID Card Preview */}
+            <aside className="lg:sticky lg:top-2 lg:col-span-5">
+              <LiveIdCardPreview
+                firstName={editForm.first_name}
+                middleName={editForm.middle_name}
+                lastName={editForm.last_name}
+                suffix={editForm.suffix}
+                nickname={editForm.nickname}
+                age={editForm.age}
+                role={editForm.role}
+                isPk={editForm.is_pk}
+                concerns={editForm.concerns}
+                zoneName={editOrgMeta.zoneName}
+                circuitName={editOrgMeta.circuitName}
+                churchName={editOrgMeta.churchName}
+                orgReady={Boolean(editForm.zoneId && editForm.circuitId && editForm.churchId)}
+              />
+            </aside>
           </div>
         </form>
       </Modal>
