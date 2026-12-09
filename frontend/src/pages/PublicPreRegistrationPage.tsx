@@ -964,6 +964,7 @@ export const PublicPreRegistrationPage: React.FC = () => {
             {/* Main 2-Column Layout */}
             <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
               <form onSubmit={handleFormSubmit} className="space-y-4 lg:col-span-7">
+                <div key={step} className="animate-step-in">
                 {/* Step 1: Church & Mode */}
                 {step === 1 && (
                   <div className="rounded-xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
@@ -1459,6 +1460,7 @@ export const PublicPreRegistrationPage: React.FC = () => {
 
                 {/* Step 4 (Mobile Summary before finalizing) */}
                 {step === 4 && renderReceiptSummary(true)}
+                </div>
 
                 {/* Navigation */}
                 <div className="flex items-center justify-between gap-3 pt-1">

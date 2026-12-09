@@ -350,25 +350,32 @@ export const Layout: React.FC = () => {
     >
       {/* Desktop Sidebar */}
       <aside
-        className={`app-sidebar hidden shrink-0 border-r border-amber-200/80 bg-white transition-all duration-200 lg:block ${
+        className={`app-sidebar hidden shrink-0 overflow-hidden border-r border-amber-200/80 bg-white transition-[width] duration-300 ease-out lg:block ${
           collapsed ? 'w-[72px]' : 'w-64'
         }`}
       >
         <div className="sticky top-0 h-screen">{renderSidebarContent(false)}</div>
       </aside>
 
-      {/* Mobile Drawer */}
-      {mobileOpen && (
-        <div className="fixed inset-0 z-50 flex lg:hidden">
-          <div
-            className="fixed inset-0 bg-[#2d1b0a]/50 backdrop-blur-[1px]"
-            onClick={() => setMobileOpen(false)}
-          />
-          <aside className="relative z-10 w-64 bg-white shadow-2xl">
-            {renderSidebarContent(true)}
-          </aside>
-        </div>
-      )}
+      {/* Mobile Drawer (always mounted for smooth slide open/close) */}
+      <div
+        aria-hidden={!mobileOpen}
+        className={`fixed inset-0 z-50 flex transition-opacity duration-300 ease-out lg:hidden ${
+          mobileOpen ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'
+        }`}
+      >
+        <div
+          className="fixed inset-0 bg-[#2d1b0a]/50 backdrop-blur-[1px] transition-opacity duration-300 ease-out"
+          onClick={() => setMobileOpen(false)}
+        />
+        <aside
+          className={`relative z-10 w-64 bg-white shadow-2xl transition-transform duration-300 ease-out ${
+            mobileOpen ? 'translate-x-0' : '-translate-x-full'
+          }`}
+        >
+          {renderSidebarContent(true)}
+        </aside>
+      </div>
 
       {/* Main Content */}
       <div className="flex min-w-0 flex-1 flex-col">

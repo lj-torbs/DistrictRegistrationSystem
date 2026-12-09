@@ -41,7 +41,7 @@
 
 @layer components {
   .fi-card {
-    @apply rounded-3xl border border-amber-100/70 bg-white shadow-card;
+    @apply rounded-3xl border border-amber-100/70 bg-white shadow-card transition-shadow duration-200 ease-out;
   }
 
   /* Analytic panel: tight radius, hairline border, content stays dense */
@@ -50,6 +50,7 @@
     border: 1px solid rgb(var(--c-amber-200) / 0.65);
     background-color: #fffdf8;
     box-shadow: 0 10px 28px -22px rgb(143 78 12 / 0.35);
+    transition: box-shadow 200ms ease-out, border-color 200ms ease-out;
   }
 
   /* Open region: no box, content sits directly on the page */
@@ -58,7 +59,7 @@
   }
 
   .fi-input {
-    @apply block w-full rounded-lg border border-amber-900/15 bg-white px-3 py-2 text-sm text-stone-900 placeholder:text-stone-400 shadow-sm transition focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-400/30 disabled:cursor-not-allowed disabled:bg-amber-50/40 disabled:text-stone-500;
+    @apply block w-full rounded-lg border border-amber-900/15 bg-white px-3 py-2 text-sm text-stone-900 placeholder:text-stone-400 shadow-sm transition-all duration-200 ease-out focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-400/30 disabled:cursor-not-allowed disabled:bg-amber-50/40 disabled:text-stone-500;
   }
 
   select.fi-input {
@@ -78,19 +79,19 @@
   }
 
   .fi-btn-primary {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-[#a85f0c] px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-[#8f4e0a] focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-[#a85f0c] px-4 py-2 text-sm font-semibold text-white shadow-sm transition-all duration-200 ease-out hover:bg-[#8f4e0a] active:scale-[0.98] focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .fi-btn-secondary {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-amber-200/90 bg-white px-4 py-2 text-sm font-semibold text-stone-700 shadow-sm transition hover:border-amber-300 hover:bg-amber-50/70 hover:text-amber-950 focus:outline-none focus:ring-2 focus:ring-amber-400/30 focus:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-amber-200/90 bg-white px-4 py-2 text-sm font-semibold text-stone-700 shadow-sm transition-all duration-200 ease-out hover:border-amber-300 hover:bg-amber-50/70 hover:text-amber-950 active:scale-[0.98] focus:outline-none focus:ring-2 focus:ring-amber-400/30 focus:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .fi-btn-danger {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-rose-700 focus:outline-none focus:ring-2 focus:ring-rose-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition-all duration-200 ease-out hover:bg-rose-700 active:scale-[0.98] focus:outline-none focus:ring-2 focus:ring-rose-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .fi-btn-success {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition-all duration-200 ease-out hover:bg-emerald-700 active:scale-[0.98] focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .sidlak-sunburst {

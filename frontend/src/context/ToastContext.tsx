@@ -89,7 +89,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           return (
             <div
               key={item.id}
-              className={`pointer-events-auto flex items-start gap-3 rounded-xl border ${st.border} bg-white p-3.5 shadow-lg ring-1 ring-slate-900/5 transition-all`}
+              className={`pointer-events-auto flex items-start gap-3 rounded-xl border ${st.border} bg-white p-3.5 shadow-lg ring-1 ring-slate-900/5 animate-toast-in transition-all duration-200`}
             >
               <div className={`mt-0.5 rounded-lg p-1.5 ${st.iconWrap}`}>{st.icon}</div>
               <div className="min-w-0 flex-1">

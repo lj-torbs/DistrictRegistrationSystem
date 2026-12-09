@@ -50,11 +50,11 @@ export const Modal: React.FC<ModalProps> = ({
       aria-modal="true"
     >
       <div
-        className="fixed inset-0 bg-slate-900/50 backdrop-blur-[2px] transition-opacity"
+        className="fixed inset-0 bg-slate-900/50 backdrop-blur-[2px] animate-backdrop-in"
         onClick={onClose}
       />
       <div
-        className={`relative z-10 flex max-h-[90vh] w-full flex-col overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-slate-900/10 ${SIZE_CLASSES[size]}`}
+        className={`relative z-10 flex max-h-[90vh] w-full flex-col overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-slate-900/10 animate-modal-in ${SIZE_CLASSES[size]}`}
       >
         <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-6 py-4">
           <div>

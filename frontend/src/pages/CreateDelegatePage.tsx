@@ -845,6 +845,7 @@ export const CreateDelegatePage: React.FC = () => {
       )}
 
       <form id="register-delegates-form" onSubmit={handleSubmit} className="space-y-6">
+        <div key={wizardStep} className="animate-step-in">
         {/* STEP 1: Shared Church & District Assignment */}
         {wizardStep === 1 && (
         <section className="fi-card p-6">
@@ -2106,10 +2107,11 @@ export const CreateDelegatePage: React.FC = () => {
             </div>
           </section>
         )}
+        </div>
       </form>
 
       {/* Sticky Bottom Action Bar */}
-      <div className="fixed bottom-0 left-0 right-0 z-20 border-t border-slate-200/90 bg-white/95 shadow-[0_-4px_20px_-6px_rgba(15,23,42,0.08)] backdrop-blur-md lg:left-[var(--sidebar-width,0px)]">
+      <div className="fixed bottom-0 left-0 right-0 z-20 border-t border-slate-200/90 bg-white/95 shadow-[0_-4px_20px_-6px_rgba(15,23,42,0.08)] backdrop-blur-md transition-[left] duration-300 ease-out lg:left-[var(--sidebar-width,0px)]">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
           {/* Left Context Status */}
           <div className="hidden items-center gap-2.5 text-xs text-slate-600 md:flex">

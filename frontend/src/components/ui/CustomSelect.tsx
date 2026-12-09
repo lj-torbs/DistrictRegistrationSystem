@@ -231,7 +231,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
       >
         <span className="truncate">{displayLabel}</span>
         <ChevronDown
-          className={`h-4 w-4 shrink-0 text-amber-800/65 transition-transform duration-150 ${
+          className={`h-4 w-4 shrink-0 text-amber-800/65 transition-transform duration-200 ease-out ${
             open ? 'rotate-180 text-amber-600' : ''
           }`}
         />
@@ -244,7 +244,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
             style={menuStyle}
             role="listbox"
             onKeyDown={handleKeyDown}
-            className="overflow-hidden rounded-xl border border-amber-200/90 bg-white shadow-xl shadow-amber-950/15 ring-1 ring-amber-900/5"
+            className="overflow-hidden rounded-xl border border-amber-200/90 bg-white shadow-xl shadow-amber-950/15 ring-1 ring-amber-900/5 animate-dropdown-in"
           >
             {showSearch && (
               <div className="border-b border-amber-100 bg-[#fffdf7] p-1.5">
