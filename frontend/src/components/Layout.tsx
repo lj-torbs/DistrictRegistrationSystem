@@ -350,7 +350,7 @@ export const Layout: React.FC = () => {
     >
       {/* Desktop Sidebar */}
       <aside
-        className={`app-sidebar hidden shrink-0 overflow-hidden border-r border-amber-200/80 bg-white transition-[width] duration-300 ease-out lg:block ${
+        className={`app-sidebar hidden shrink-0 overflow-x-clip border-r border-amber-200/80 bg-white transition-[width] duration-300 ease-out lg:block ${
           collapsed ? 'w-[72px]' : 'w-64'
         }`}
       >
