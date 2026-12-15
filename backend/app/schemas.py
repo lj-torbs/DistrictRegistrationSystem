@@ -6,6 +6,7 @@ from typing import Literal
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.categories import normalize_category, reconcile_category, validate_category_age
 from app.models import (
     BudgetCategory,
     Delegate,
@@ -428,9 +429,21 @@ class DelegateBase(BaseModel):
     age: int = Field(ge=0, le=120)
     role: RoleType = "delegate"
     is_pk: bool = False
+    category: str | None = None
     concerns: str | None = "NA"
     registration_type: RegistrationType = "onsite"
     amount_paid: float | None = Field(default=None, ge=0)
+
+    @field_validator("category", mode="before")
+    @classmethod
+    def clean_category(cls, v: str | None) -> str | None:
+        return normalize_category(v)
+
+    @model_validator(mode="after")
+    def check_category(self) -> "DelegateBase":
+        validate_category_age(self.category, self.age)
+        self.category, self.is_pk = reconcile_category(self.category, self.is_pk)
+        return self
 
     @field_validator("last_name", "first_name")
     @classmethod
@@ -505,6 +518,7 @@ class DelegateUpdate(BaseModel):
     age: int | None = Field(default=None, ge=0, le=120)
     role: RoleType | None = None
     is_pk: bool | None = None
+    category: str | None = None
     concerns: str | None = None
     registration_type: RegistrationType | None = None
     amount_paid: float | None = Field(default=None, ge=0)
@@ -542,6 +556,11 @@ class DelegateUpdate(BaseModel):
             return None
         return normalize_role(v)
 
+    @field_validator("category", mode="before")
+    @classmethod
+    def clean_category(cls, v: str | None) -> str | None:
+        return normalize_category(v)
+
     @field_validator("registration_type", mode="before")
     @classmethod
     def clean_registration_type(cls, v: str | None) -> str | None:
@@ -561,6 +580,7 @@ class DelegateOut(BaseModel):
     age_category: str
     role: str
     is_pk: bool
+    category: str | None = None
     concerns: str | None
     registration_type: str
     amount_paid: float | None
@@ -657,6 +677,7 @@ class PreRegistrationOut(BaseModel):
     age_category: str
     role: str
     is_pk: bool
+    category: str | None = None
     concerns: str | None
     contact_number: str | None
     amount_paid: float | None
@@ -1074,6 +1095,7 @@ def delegate_to_out(delegate: Delegate) -> DelegateOut:
         age_category=compute_age_category(delegate.age),
         role=delegate.role,
         is_pk=bool(delegate.is_pk),
+        category=delegate.category,
         concerns=delegate.concerns,
         registration_type=delegate.registration_type or "onsite",
         amount_paid=delegate.amount_paid,
@@ -1100,6 +1122,7 @@ def prereg_to_out(prereg: PreRegistration) -> PreRegistrationOut:
         age_category=compute_age_category(prereg.age),
         role=prereg.role,
         is_pk=bool(prereg.is_pk),
+        category=prereg.category,
         concerns=prereg.concerns,
         contact_number=prereg.contact_number,
         amount_paid=prereg.amount_paid,

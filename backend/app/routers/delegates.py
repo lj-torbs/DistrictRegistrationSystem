@@ -6,6 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
 from app.auth import get_current_user
+from app.categories import VALID_CATEGORIES, resolve_category
 from app.database import get_db
 from app.models import Church, Circuit, Delegate, PreRegistration, User, Zone
 from app.schemas import (
@@ -57,6 +58,7 @@ def list_delegates(
     church_id: int | None = Query(default=None),
     role: str | None = Query(default=None),
     is_pk: bool | None = Query(default=None),
+    category: str | None = Query(default=None),
     sort_by: str = Query(default="newest", pattern="^(newest|name|age|role|church|fee)$"),
     order: str = Query(default="", pattern="^(asc|desc)?$"),
     page: int = Query(default=1, ge=1),
@@ -89,6 +91,13 @@ def list_delegates(
         filters.append(func.lower(Delegate.role) == norm_role)
     if is_pk is not None:
         filters.append(Delegate.is_pk == is_pk)
+    if category and category.strip():
+        if category.strip() not in VALID_CATEGORIES:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Invalid category. Must be one of: {', '.join(VALID_CATEGORIES)}",
+            )
+        filters.append(Delegate.category == category.strip())
 
     if search and search.strip():
         term = f"%{search.strip().lower()}%"
@@ -288,6 +297,7 @@ def create_delegate(
         age=payload.age,
         role=payload.role,
         is_pk=payload.is_pk,
+        category=payload.category,
         concerns=payload.concerns,
         registration_type=payload.registration_type,
         amount_paid=resolved_amount,
@@ -360,6 +370,7 @@ def create_delegates_batch(
             age=item.age,
             role=item.role,
             is_pk=item.is_pk,
+            category=item.category,
             concerns=item.concerns,
             registration_type=item.registration_type,
             amount_paid=resolved_amount,
@@ -467,6 +478,19 @@ def update_delegate(
         church_id=new_church_id,
         exclude_delegate_id=delegate.id,
     )
+
+    if "category" in data or "age" in data or "is_pk" in data:
+        try:
+            current_category = data.get("category", delegate.category)
+            if data.get("is_pk") is False and "category" not in data and current_category == "pk":
+                current_category = None  # unticking PK also clears the PK category
+            data["category"], data["is_pk"] = resolve_category(
+                current_category,
+                data.get("age", delegate.age),
+                bool(data.get("is_pk", delegate.is_pk)),
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
 
     for field_name, value in data.items():
         if field_name == "concerns" and (value is None or not str(value).strip()):

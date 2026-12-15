@@ -1477,6 +1477,119 @@ class TestDelegateListSortAndSummary(SidlakApiTestCase):
         self.assertEqual(bad.status_code, 422)
 
 
+class TestRegistrationCategories(SidlakApiTestCase):
+    def _payload(self, **extra) -> dict:
+        return {
+            "first_name": "Cat",
+            "last_name": "Tester",
+            "age": 20,
+            "role": "delegate",
+            "registration_type": "onsite",
+            "zone_id": self.zone_id,
+            "circuit_id": self.circuit_id,
+            "church_id": self.church_id,
+            "amount_paid": 750.0,
+            **extra,
+        }
+
+    def test_category_ranges_are_enforced_on_create(self) -> None:
+        cases = [
+            ("youth", 12, 201), ("youth", 19, 201), ("youth", 11, 422), ("youth", 20, 422),
+            ("college", 17, 422), ("college", 18, 201), ("college", 24, 201), ("college", 25, 422),
+            ("young_adult", 24, 422), ("young_adult", 25, 201), ("young_adult", 60, 201),
+            ("pk", 11, 422), ("pk", 39, 201), ("pk", 40, 422),
+        ]
+        for i, (category, age, expected) in enumerate(cases):
+            resp = self.client.post(
+                "/api/delegates",
+                json=self._payload(first_name=f"C{i}", category=category, age=age),
+                headers=self.officer_headers,
+            )
+            self.assertEqual(resp.status_code, expected, (category, age, resp.text))
+
+    def test_pk_category_and_pk_flag_stay_in_sync(self) -> None:
+        by_category = self.client.post(
+            "/api/delegates", json=self._payload(first_name="A", category="pk", age=15),
+            headers=self.officer_headers,
+        ).json()
+        self.assertTrue(by_category["is_pk"])
+        self.assertEqual(by_category["category"], "pk")
+
+        by_flag = self.client.post(
+            "/api/delegates", json=self._payload(first_name="B", is_pk=True),
+            headers=self.officer_headers,
+        ).json()
+        self.assertEqual(by_flag["category"], "pk")
+
+        unticked = self.client.put(
+            f"/api/delegates/{by_category['id']}", json={"is_pk": False},
+            headers=self.officer_headers,
+        ).json()
+        self.assertFalse(unticked["is_pk"])
+        self.assertIsNone(unticked["category"])
+
+    def test_unknown_category_is_rejected_and_blank_is_allowed(self) -> None:
+        bad = self.client.post(
+            "/api/delegates", json=self._payload(category="seniors"), headers=self.officer_headers
+        )
+        self.assertEqual(bad.status_code, 422)
+        blank = self.client.post(
+            "/api/delegates", json=self._payload(first_name="Blank", category=""),
+            headers=self.officer_headers,
+        )
+        self.assertEqual(blank.status_code, 201, blank.text)
+        self.assertIsNone(blank.json()["category"])
+
+    def test_update_rechecks_age_against_category(self) -> None:
+        created = self.client.post(
+            "/api/delegates", json=self._payload(category="college", age=20),
+            headers=self.officer_headers,
+        ).json()
+        too_old = self.client.put(
+            f"/api/delegates/{created['id']}", json={"age": 30}, headers=self.officer_headers
+        )
+        self.assertEqual(too_old.status_code, 422, too_old.text)
+        moved = self.client.put(
+            f"/api/delegates/{created['id']}", json={"age": 30, "category": "young_adult"},
+            headers=self.officer_headers,
+        )
+        self.assertEqual(moved.status_code, 200, moved.text)
+        self.assertEqual(moved.json()["category"], "young_adult")
+
+    def test_public_prereg_carries_category_through_approval_and_filter(self) -> None:
+        form = {
+            "first_name": "Maria", "last_name": "Reyes", "age": "19", "role": "delegate",
+            "zone_id": str(self.zone_id), "circuit_id": str(self.circuit_id),
+            "church_id": str(self.church_id), "reference_number": "GCASH-1",
+        }
+        out_of_range = self.client.post(
+            "/api/public/pre-registrations", data={**form, "category": "college", "age": "30"}
+        )
+        self.assertEqual(out_of_range.status_code, 422, out_of_range.text)
+
+        ok = self.client.post("/api/public/pre-registrations", data={**form, "category": "youth"})
+        self.assertEqual(ok.status_code, 201, ok.text)
+        self.assertEqual(ok.json()["category"], "youth")
+
+        approved = self.client.post(
+            f"/api/pre-registrations/{ok.json()['id']}/approve", headers=self.officer_headers
+        )
+        self.assertEqual(approved.status_code, 200, approved.text)
+        self.assertEqual(approved.json()["delegate"]["category"], "youth")
+
+        listing = self.client.get("/api/delegates?category=youth", headers=self.officer_headers).json()
+        self.assertEqual(listing["total"], 1)
+        none = self.client.get("/api/delegates?category=college", headers=self.officer_headers).json()
+        self.assertEqual(none["total"], 0)
+        bad = self.client.get("/api/delegates?category=nope", headers=self.officer_headers)
+        self.assertEqual(bad.status_code, 400)
+
+    def test_migration_adds_category_columns_to_existing_tables(self) -> None:
+        insp = inspect(self.engine)
+        self.assertIn("category", {c["name"] for c in insp.get_columns("delegates")})
+        self.assertIn("category", {c["name"] for c in insp.get_columns("pre_registrations")})
+
+
 if __name__ == "__main__":
     unittest.main()
 

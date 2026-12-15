@@ -7,6 +7,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
+from app.categories import CATEGORY_RULES
 from app.models import Church, Delegate, EventSettings, PreRegistration, Zone, compute_age_category
 
 
@@ -81,6 +82,7 @@ def build_delegates_workbook(
         "Reference Number",
         "Registered At",
         "Fee Note",
+        "Category",
     ]
 
     ws.append(headers)
@@ -141,6 +143,7 @@ def build_delegates_workbook(
                 "age_category": compute_age_category(d.age),
                 "role": d.role,
                 "is_pk": bool(d.is_pk),
+                "category": d.category,
                 "concerns": d.concerns or "NA",
                 "zone_name": z_name,
                 "circuit_name": d.circuit.circuit_name if d.circuit else "",
@@ -185,6 +188,7 @@ def build_delegates_workbook(
                 "age_category": compute_age_category(p.age),
                 "role": p.role,
                 "is_pk": bool(p.is_pk),
+                "category": p.category,
                 "concerns": p.concerns or "NA",
                 "zone_name": z_name,
                 "circuit_name": p.circuit.circuit_name if p.circuit else "",
@@ -225,6 +229,7 @@ def build_delegates_workbook(
             rec["reference_number"],
             rec["created_at"],
             rec["fee_note"],
+            CATEGORY_RULES[rec["category"]].label if rec["category"] in CATEGORY_RULES else "",
         ]
         ws.append(row_values)
         ws.row_dimensions[idx].height = 20

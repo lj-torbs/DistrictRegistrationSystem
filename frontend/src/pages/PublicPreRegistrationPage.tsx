@@ -19,6 +19,8 @@ import type { DelegateRole, EventSettings, PreRegistration } from '../types';
 import { DELEGATE_ROLES } from '../types';
 import { OrgCascadeSelect, type OrgSelectionMeta } from '../components/ui/OrgCascadeSelect';
 import { CustomSelect } from '../components/ui/CustomSelect';
+import { CategoryPicker } from '../components/ui/CategoryPicker';
+import { categoryAgeError, categoryShort, type DelegateCategory } from '../utils/categories';
 import {
   computeAgeCategory,
   formatCurrency,
@@ -39,6 +41,7 @@ interface GroupDelegateDraft {
   age: string;
   role: DelegateRole;
   isPk: boolean;
+  category?: string;
   concerns: string;
 }
 
@@ -52,6 +55,7 @@ const makeEmptyDraft = (): GroupDelegateDraft => ({
   age: '',
   role: 'delegate',
   isPk: false,
+  category: '',
   concerns: '',
 });
 
@@ -77,6 +81,7 @@ interface PreRegWizardDraft {
   age: string;
   role: DelegateRole;
   isPk: boolean;
+  category?: string;
   concerns: string;
   groupDelegates: GroupDelegateDraft[];
   contactNumber: string;
@@ -121,6 +126,7 @@ export const PublicPreRegistrationPage: React.FC = () => {
   const [age, setAge] = useState(initialDraft?.age ?? '');
   const [role, setRole] = useState<DelegateRole>(initialDraft?.role ?? 'delegate');
   const [isPk, setIsPk] = useState(initialDraft?.isPk ?? false);
+  const [category, setCategory] = useState(initialDraft?.category ?? '');
   const [concerns, setConcerns] = useState(initialDraft?.concerns ?? '');
 
   // Group fields
@@ -174,6 +180,7 @@ export const PublicPreRegistrationPage: React.FC = () => {
         age,
         role,
         isPk,
+        category,
         concerns,
         groupDelegates,
         contactNumber,
@@ -199,6 +206,7 @@ export const PublicPreRegistrationPage: React.FC = () => {
     age,
     role,
     isPk,
+    category,
     concerns,
     groupDelegates,
     contactNumber,
@@ -288,6 +296,7 @@ export const PublicPreRegistrationPage: React.FC = () => {
     setAge('');
     setRole('delegate');
     setIsPk(false);
+    setCategory('');
     setConcerns('');
     setGroupDelegates([makeEmptyDraft(), makeEmptyDraft()]);
     setContactNumber('');
@@ -328,6 +337,15 @@ export const PublicPreRegistrationPage: React.FC = () => {
         setError('Please enter a valid Age (1 to 120).');
         return false;
       }
+      if (!category) {
+        setError('Please choose your registration category.');
+        return false;
+      }
+      const ageProblem = categoryAgeError(category, parsedAge);
+      if (ageProblem) {
+        setError(ageProblem);
+        return false;
+      }
       return true;
     }
 
@@ -349,6 +367,15 @@ export const PublicPreRegistrationPage: React.FC = () => {
       const parsedAge = Number(d.age);
       if (!d.age.trim() || !Number.isFinite(parsedAge) || parsedAge < 1 || parsedAge > 120) {
         setError(`Delegate #${num}: Please enter a valid Age (1 to 120).`);
+        return false;
+      }
+      if (!d.category) {
+        setError(`Delegate #${num}: Please choose a registration category.`);
+        return false;
+      }
+      const groupAgeProblem = categoryAgeError(d.category, parsedAge);
+      if (groupAgeProblem) {
+        setError(`Delegate #${num}: ${groupAgeProblem}`);
         return false;
       }
     }
@@ -419,6 +446,7 @@ export const PublicPreRegistrationPage: React.FC = () => {
         fd.append('age', String(Number(age)));
         fd.append('role', role);
         fd.append('is_pk', String(isPk));
+        fd.append('category', category);
         fd.append('concerns', concerns.trim() || 'NA');
         if (contactNumber.trim()) fd.append('contact_number', contactNumber.trim());
         if (amountPaid !== '') fd.append('amount_paid', String(Number(amountPaid)));
@@ -442,7 +470,8 @@ export const PublicPreRegistrationPage: React.FC = () => {
           nickname: d.nickname.trim() || null,
           age: Number(d.age),
           role: d.role,
-          is_pk: d.isPk,
+          is_pk: d.category === 'pk' || d.isPk,
+          category: d.category || '',
           concerns: d.concerns.trim() || 'NA',
         }));
         fd.append('delegates_json', JSON.stringify(payload));
@@ -480,6 +509,7 @@ export const PublicPreRegistrationPage: React.FC = () => {
               age: String(Number(age)),
               role,
               is_pk: String(isPk),
+              category,
               concerns: concerns.trim() || 'NA',
               contact_number: contactNumber.trim(),
               amount_paid: amountPaid !== '' ? String(Number(amountPaid)) : '',
@@ -510,6 +540,7 @@ export const PublicPreRegistrationPage: React.FC = () => {
                 age_category: computeAgeCategory(Number(age)),
                 role,
                 is_pk: isPk,
+                category: (category || null) as DelegateCategory | null,
                 concerns: concerns.trim() || 'NA',
                 contact_number: contactNumber.trim() || null,
                 amount_paid: Number(amountPaid || preRegFee),
@@ -535,7 +566,8 @@ export const PublicPreRegistrationPage: React.FC = () => {
               nickname: d.nickname.trim() || null,
               age: Number(d.age),
               role: d.role,
-              is_pk: d.isPk,
+              is_pk: d.category === 'pk' || d.isPk,
+              category: d.category || '',
               concerns: d.concerns.trim() || 'NA',
             }));
             const payload = {
@@ -569,6 +601,7 @@ export const PublicPreRegistrationPage: React.FC = () => {
                 age_category: computeAgeCategory(d.age),
                 role: d.role,
                 is_pk: d.is_pk,
+                category: (d.category || null) as DelegateCategory | null,
                 concerns: d.concerns,
                 contact_number: contactNumber.trim() || null,
                 amount_paid: i === 0 ? Number(amountPaid || expectedGroupTotal) : 0,
@@ -666,7 +699,7 @@ export const PublicPreRegistrationPage: React.FC = () => {
               <p className="mt-0.5 text-xs text-stone-500">
                 {[
                   formatRoleLabel(role),
-                  isPk ? 'PK' : null,
+                  categoryShort(category) || null,
                   hasValidAge ? `${parsedAgeNum} yrs (${computeAgeCategory(parsedAgeNum)})` : null,
                   nickname.trim() ? `ID: ${nickname.trim()}` : null,
                 ]
@@ -687,7 +720,7 @@ export const PublicPreRegistrationPage: React.FC = () => {
                     <span className="shrink-0 text-stone-500">
                       {formatRoleLabel(d.role)}
                       {d.age.trim() && Number.isFinite(ageNum) && ageNum > 0 ? ` · ${ageNum}` : ''}
-                      {d.isPk ? ' · PK' : ''}
+                      {d.category ? ` · ${categoryShort(d.category)}` : ''}
                     </span>
                   </li>
                 );
@@ -1129,17 +1162,21 @@ export const PublicPreRegistrationPage: React.FC = () => {
                           />
                         </div>
 
-                        <div className="flex items-end pb-1">
-                          <label className="flex w-full cursor-pointer items-center gap-2.5 rounded-lg border border-stone-200 bg-stone-50 px-3.5 py-2 text-sm font-medium text-stone-700 transition hover:bg-amber-50/40">
-                            <input
-                              type="checkbox"
-                              checked={isPk}
-                              onChange={(e) => setIsPk(e.target.checked)}
-                              className="h-4 w-4 rounded border-stone-300 text-amber-600 focus:ring-amber-500"
-                            />
-                            Pastor&apos;s Kid (PK)
-                          </label>
-                        </div>
+                      </div>
+
+                      <div>
+                        <label className="fi-label">
+                          Registration category <span className="text-rose-600">*</span>
+                        </label>
+                        <CategoryPicker
+                          value={category}
+                          age={hasValidAge ? parsedAgeNum : null}
+                          required
+                          onChange={(val) => {
+                            setCategory(val);
+                            setIsPk(val === 'pk');
+                          }}
+                        />
                       </div>
 
                       <div>
@@ -1306,20 +1343,22 @@ export const PublicPreRegistrationPage: React.FC = () => {
                                   ariaLabel={`Role for delegate ${idx + 1}`}
                                 />
                               </div>
+                            </div>
 
-                              <div className="flex items-end pb-1">
-                                <label className="flex w-full cursor-pointer items-center gap-2 rounded-lg border border-stone-200 bg-stone-50 px-3 py-2 text-xs font-medium text-stone-700">
-                                  <input
-                                    type="checkbox"
-                                    checked={d.isPk}
-                                    onChange={(e) =>
-                                      updateGroupRow(d.key, 'isPk', e.target.checked)
-                                    }
-                                    className="h-4 w-4 rounded border-stone-300 text-amber-600 focus:ring-amber-500"
-                                  />
-                                  Pastor&apos;s Kid (PK)
-                                </label>
-                              </div>
+                            <div className="mt-3">
+                              <label className="fi-label">
+                                Registration category <span className="text-rose-600">*</span>
+                              </label>
+                              <CategoryPicker
+                                compact
+                                value={d.category ?? ''}
+                                age={d.age.trim() && Number(d.age) > 0 ? Number(d.age) : null}
+                                required
+                                onChange={(val) => {
+                                  updateGroupRow(d.key, 'category', val);
+                                  updateGroupRow(d.key, 'isPk', val === 'pk');
+                                }}
+                              />
                             </div>
                           </div>
                         </div>

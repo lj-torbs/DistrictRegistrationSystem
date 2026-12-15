@@ -40,6 +40,8 @@ import { Modal } from '../components/ui/Modal';
 import { ConfirmModal } from '../components/ui/ConfirmModal';
 import { OrgCascadeSelect } from '../components/ui/OrgCascadeSelect';
 import { CustomSelect } from '../components/ui/CustomSelect';
+import { CategoryPicker } from '../components/ui/CategoryPicker';
+import { categoryAgeError, categoryInfo, categoryShort, type DelegateCategory } from '../utils/categories';
 import { useToast } from '../context/ToastContext';
 import {
   computeAgeCategory,
@@ -58,6 +60,7 @@ interface PreRegFormState {
   age: string;
   role: DelegateRole;
   is_pk: boolean;
+  category: string;
   concerns: string;
   contact_number: string;
   amount_paid: string;
@@ -77,6 +80,7 @@ const EMPTY_FORM: PreRegFormState = {
   age: '',
   role: 'delegate',
   is_pk: false,
+  category: '',
   concerns: '',
   contact_number: '',
   amount_paid: '',
@@ -224,6 +228,7 @@ export const PreRegistrationsPage: React.FC = () => {
       age: String(pr.age),
       role: pr.role,
       is_pk: pr.is_pk,
+      category: pr.category ?? '',
       concerns: pr.concerns || '',
       contact_number: pr.contact_number || '',
       amount_paid: pr.amount_paid !== null && pr.amount_paid !== undefined ? String(pr.amount_paid) : '',
@@ -244,6 +249,12 @@ export const PreRegistrationsPage: React.FC = () => {
       return;
     }
 
+    const categoryProblem = categoryAgeError(form.category, Number(form.age));
+    if (categoryProblem) {
+      setFormError(categoryProblem);
+      return;
+    }
+
     setSavingForm(true);
     const payload = {
       first_name: form.first_name.trim(),
@@ -254,6 +265,7 @@ export const PreRegistrationsPage: React.FC = () => {
       age: Number(form.age),
       role: form.role,
       is_pk: form.is_pk,
+      category: (form.category || null) as DelegateCategory | null,
       concerns: form.concerns.trim() || 'NA',
       contact_number: form.contact_number.trim() || null,
       amount_paid: form.amount_paid !== '' ? Number(form.amount_paid) : null,
@@ -557,7 +569,16 @@ export const PreRegistrationsPage: React.FC = () => {
                         </div>
                         <div className="mt-1.5 flex items-center gap-1.5">
                           <RoleBadge role={pr.role} />
-                          <PkBadge isPk={pr.is_pk} />
+                          {pr.category ? (
+                            <span
+                              className="rounded bg-amber-100 px-1.5 text-[11px] font-bold text-amber-900"
+                              title={categoryInfo(pr.category)?.label}
+                            >
+                              {categoryShort(pr.category)}
+                            </span>
+                          ) : (
+                            <PkBadge isPk={pr.is_pk} />
+                          )}
                         </div>
                       </td>
                       <td className="px-4 py-3.5">
@@ -868,16 +889,20 @@ export const PreRegistrationsPage: React.FC = () => {
                 ariaLabel="Status"
               />
             </div>
-            <div className="flex items-end pb-2">
-              <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-slate-700">
-                <input
-                  type="checkbox"
-                  checked={form.is_pk}
-                  onChange={(e) => setForm((p) => ({ ...p, is_pk: e.target.checked }))}
-                  className="h-4 w-4 rounded border-slate-300 text-amber-600 focus:ring-amber-500"
-                />
-                Pastor&apos;s Kid
-              </label>
+            <div className="col-span-full">
+              <label className="fi-label">Registration category</label>
+              <CategoryPicker
+                compact
+                value={form.category}
+                age={form.age.trim() ? Number(form.age) : null}
+                onChange={(val) =>
+                  setForm((p) => ({
+                    ...p,
+                    category: val,
+                    is_pk: val === 'pk' ? true : p.category === 'pk' ? false : p.is_pk,
+                  }))
+                }
+              />
             </div>
           </div>
 

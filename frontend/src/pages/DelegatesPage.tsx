@@ -28,6 +28,14 @@ import type {
 } from '../types';
 import { DELEGATE_ROLES } from '../types';
 import { CustomSelect } from '../components/ui/CustomSelect';
+import { CategoryPicker } from '../components/ui/CategoryPicker';
+import {
+  categoryAgeError,
+  categoryInfo,
+  categoryOptions,
+  categoryShort,
+  type DelegateCategory,
+} from '../utils/categories';
 import { Pagination } from '../components/ui/Pagination';
 import { EmptyState } from '../components/ui/EmptyState';
 import { Spinner } from '../components/ui/Spinner';
@@ -98,6 +106,7 @@ export const DelegatesPage: React.FC = () => {
   const [churchId, setChurchId] = useState(searchParams.get('church_id') || '');
   const [role, setRole] = useState(searchParams.get('role') || '');
   const [isPk, setIsPk] = useState(searchParams.get('is_pk') || '');
+  const [categoryFilter, setCategoryFilter] = useState(searchParams.get('category') || '');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
 
@@ -143,6 +152,7 @@ export const DelegatesPage: React.FC = () => {
     age: '',
     role: 'delegate' as DelegateRole,
     is_pk: false,
+    category: '',
     concerns: '',
     registration_type: 'onsite' as RegistrationType,
     amount_paid: '',
@@ -220,6 +230,7 @@ export const DelegatesPage: React.FC = () => {
         church_id: churchId || undefined,
         role: role || undefined,
         is_pk: isPk === '' ? undefined : isPk === 'true',
+        category: categoryFilter || undefined,
         sort_by: sortBy,
         order: sortOrder,
         page,
@@ -233,7 +244,7 @@ export const DelegatesPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [debouncedSearch, zoneId, circuitId, churchId, role, isPk, sortBy, sortOrder, page, pageSize, toast]);
+  }, [debouncedSearch, zoneId, circuitId, churchId, role, isPk, categoryFilter, sortBy, sortOrder, page, pageSize, toast]);
 
   useEffect(() => {
     fetchDelegates();
@@ -247,11 +258,12 @@ export const DelegatesPage: React.FC = () => {
     setChurchId('');
     setRole('');
     setIsPk('');
+    setCategoryFilter('');
     setPage(1);
     setSearchParams({});
   };
 
-  const hasFilters = Boolean(search || zoneId || circuitId || churchId || role || isPk);
+  const hasFilters = Boolean(search || zoneId || circuitId || churchId || role || isPk || categoryFilter);
 
   // Selection helpers
   const allVisibleSelected =
@@ -350,6 +362,7 @@ export const DelegatesPage: React.FC = () => {
       age: String(d.age),
       role: d.role,
       is_pk: d.is_pk,
+      category: d.category ?? '',
       concerns: d.concerns || '',
       registration_type: regType,
       amount_paid:
@@ -377,6 +390,12 @@ export const DelegatesPage: React.FC = () => {
       return;
     }
 
+    const categoryProblem = categoryAgeError(editForm.category, Number(editForm.age));
+    if (categoryProblem) {
+      setEditError(categoryProblem);
+      return;
+    }
+
     setSavingEdit(true);
     try {
       await api.delegates.update(editing.id, {
@@ -388,6 +407,7 @@ export const DelegatesPage: React.FC = () => {
         age: Number(editForm.age),
         role: editForm.role,
         is_pk: editForm.is_pk,
+        category: (editForm.category || null) as DelegateCategory | null,
         concerns: editForm.concerns.trim() || 'NA',
         registration_type: editForm.registration_type,
         amount_paid: trimmedAmount !== '' ? Number(trimmedAmount) : null,
@@ -601,6 +621,21 @@ export const DelegatesPage: React.FC = () => {
             ))}
           </div>
 
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-medium text-stone-600">Category</span>
+            <CustomSelect
+              size="sm"
+              value={categoryFilter}
+              onChange={(val) => {
+                setCategoryFilter(val);
+                setPage(1);
+              }}
+              options={[{ value: '', label: 'All categories' }, ...categoryOptions().slice(1)]}
+              menuMinWidth={220}
+              ariaLabel="Filter by category"
+            />
+          </div>
+
           {hasFilters && (
             <button
               type="button"
@@ -704,7 +739,11 @@ export const DelegatesPage: React.FC = () => {
                       <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-stone-600">
                         <span className="tabular-nums">{d.age} yrs</span>
                         <RoleBadge role={d.role} />
-                        {d.is_pk && <span className="text-xs font-semibold text-amber-700">PK</span>}
+                        {d.category ? (
+                          <span className="text-xs font-semibold text-amber-700">{categoryShort(d.category)}</span>
+                        ) : (
+                          d.is_pk && <span className="text-xs font-semibold text-amber-700">PK</span>
+                        )}
                       </div>
                       <p className="mt-1 text-sm text-stone-700">{d.church_name}</p>
                       <p className="text-xs text-stone-500">
@@ -837,12 +876,12 @@ export const DelegatesPage: React.FC = () => {
                             {d.nickname && (
                               <span className="shrink-0 text-xs text-stone-500">&ldquo;{d.nickname}&rdquo;</span>
                             )}
-                            {d.is_pk && (
+                            {(d.category || d.is_pk) && (
                               <span
                                 className="shrink-0 rounded bg-amber-100 px-1.5 text-[11px] font-bold text-amber-900"
-                                title="Pastor's kid"
+                                title={categoryInfo(d.category)?.label ?? "Pastor's kid"}
                               >
-                                PK
+                                {d.category ? categoryShort(d.category) : 'PK'}
                               </span>
                             )}
                             {d.concerns && d.concerns !== 'NA' && (
@@ -1087,19 +1126,20 @@ export const DelegatesPage: React.FC = () => {
                     ariaLabel="Role"
                   />
                 </div>
-                <div>
-                  <label className="fi-label">Special Tag</label>
-                  <label className="flex h-[38px] cursor-pointer items-center gap-2.5 rounded-lg border border-amber-900/15 bg-white px-3 text-sm font-medium text-stone-700 shadow-sm transition hover:bg-amber-50/40">
-                    <input
-                      type="checkbox"
-                      checked={editForm.is_pk}
-                      onChange={(e) =>
-                        setEditForm((p) => ({ ...p, is_pk: e.target.checked }))
-                      }
-                      className="h-4 w-4 rounded border-slate-300 text-amber-600 focus:ring-amber-500"
-                    />
-                    <span>Pastor&apos;s Kid (PK)</span>
-                  </label>
+                <div className="col-span-full">
+                  <label className="fi-label">Registration category</label>
+                  <CategoryPicker
+                    compact
+                    value={editForm.category}
+                    age={editForm.age.trim() ? Number(editForm.age) : null}
+                    onChange={(val) =>
+                      setEditForm((p) => ({
+                        ...p,
+                        category: val,
+                        is_pk: val === 'pk' ? true : p.category === 'pk' ? false : p.is_pk,
+                      }))
+                    }
+                  />
                 </div>
 
                 <div>

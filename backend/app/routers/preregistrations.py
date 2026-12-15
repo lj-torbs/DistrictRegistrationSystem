@@ -21,6 +21,7 @@ from app.config import (
     SUPABASE_URL,
     UPLOAD_DIR,
 )
+from app.categories import resolve_category
 from app.database import get_db
 from app.models import Church, Circuit, Delegate, PreRegistration, User, Zone, utcnow
 from app.schemas import (
@@ -174,6 +175,7 @@ async def public_create_pre_registration(
     age: int = Form(...),
     role: str | None = Form(default="delegate", max_length=40),
     is_pk: str | None = Form(default="false", max_length=10),
+    category: str | None = Form(default=None, max_length=40),
     concerns: str | None = Form(default="NA", max_length=500),
     contact_number: str | None = Form(default=None, max_length=30),
     amount_paid: str | None = Form(default=None, max_length=20),
@@ -199,6 +201,13 @@ async def public_create_pre_registration(
 
     try:
         norm_role = normalize_role(role)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+
+    try:
+        norm_category, norm_is_pk = resolve_category(
+            category, age, parse_bool_flag(is_pk, default=False)
+        )
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
 
@@ -237,7 +246,8 @@ async def public_create_pre_registration(
         nickname=normalize_optional_str(nickname),
         age=age,
         role=norm_role,
-        is_pk=parse_bool_flag(is_pk, default=False),
+        is_pk=norm_is_pk,
+        category=norm_category,
         concerns=(concerns.strip() if concerns and concerns.strip() else "NA"),
         contact_number=normalize_optional_str(contact_number),
         amount_paid=resolved_amount,
@@ -347,6 +357,18 @@ async def public_create_pre_registration_batch(
                 detail=f"Delegate #{idx}: {exc}",
             ) from exc
 
+        try:
+            row_category, row_is_pk = resolve_category(
+                item.get("category"),
+                parsed_age,
+                parse_bool_flag(str(item.get("is_pk", False)), default=False),
+            )
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"Delegate #{idx}: {exc}",
+            ) from exc
+
         concerns_raw = str(item.get("concerns") or "").strip()
         validated_rows.append(
             {
@@ -357,7 +379,8 @@ async def public_create_pre_registration_batch(
                 "nickname": normalize_optional_str(item.get("nickname")),
                 "age": parsed_age,
                 "role": norm_role,
-                "is_pk": parse_bool_flag(str(item.get("is_pk", False)), default=False),
+                "is_pk": row_is_pk,
+                "category": row_category,
                 "concerns": (concerns_raw[:500] if concerns_raw else "NA"),
             }
         )
@@ -389,6 +412,7 @@ async def public_create_pre_registration_batch(
             age=row["age"],
             role=row["role"],
             is_pk=row["is_pk"],
+            category=row["category"],
             concerns=row["concerns"],
             contact_number=clean_contact,
             amount_paid=row_amount,
@@ -505,6 +529,7 @@ def download_csv_template(
             "age",
             "role",
             "is_pk",
+            "category",
             "concerns",
             "contact_number",
             "amount_paid",
@@ -643,6 +668,7 @@ async def import_pre_registrations_csv(
         age_raw = row.get("age", "")
         role_raw = row.get("role", "delegate")
         is_pk_raw = row.get("is_pk") or row.get("pk") or "no"
+        category_raw = row.get("category") or ""
         concerns = row.get("concerns") or "NA"
         contact_number = normalize_optional_str(row.get("contact_number") or row.get("contact"))
         amount_raw = row.get("amount_paid") or row.get("amount") or ""
@@ -669,6 +695,15 @@ async def import_pre_registrations_csv(
 
         try:
             norm_role = normalize_role(role_raw)
+        except ValueError as exc:
+            failed += 1
+            errors.append(f"Row {row_num}: {exc}")
+            continue
+
+        try:
+            norm_category, norm_is_pk = resolve_category(
+                category_raw, age, parse_bool_flag(is_pk_raw, default=False)
+            )
         except ValueError as exc:
             failed += 1
             errors.append(f"Row {row_num}: {exc}")
@@ -742,7 +777,8 @@ async def import_pre_registrations_csv(
             nickname=nickname,
             age=age,
             role=norm_role,
-            is_pk=parse_bool_flag(is_pk_raw, default=False),
+            is_pk=norm_is_pk,
+            category=norm_category,
             concerns=concerns if concerns.strip() else "NA",
             contact_number=contact_number,
             amount_paid=parsed_amount if parsed_amount is not None else float(event_settings.pre_reg_fee),
@@ -791,6 +827,7 @@ def admin_create_pre_registration(
         age=payload.age,
         role=payload.role,
         is_pk=payload.is_pk,
+        category=payload.category,
         concerns=payload.concerns,
         contact_number=payload.contact_number,
         amount_paid=resolved_amount,
@@ -899,6 +936,18 @@ async def public_create_pre_registration_batch(
                 detail=f"Delegate #{idx}: {exc}",
             ) from exc
 
+        try:
+            row_category, row_is_pk = resolve_category(
+                item.get("category"),
+                parsed_age,
+                parse_bool_flag(str(item.get("is_pk", False)), default=False),
+            )
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"Delegate #{idx}: {exc}",
+            ) from exc
+
         concerns_raw = str(item.get("concerns") or "").strip()
         validated_rows.append(
             {
@@ -909,7 +958,8 @@ async def public_create_pre_registration_batch(
                 "nickname": normalize_optional_str(item.get("nickname")),
                 "age": parsed_age,
                 "role": norm_role,
-                "is_pk": parse_bool_flag(str(item.get("is_pk", False)), default=False),
+                "is_pk": row_is_pk,
+                "category": row_category,
                 "concerns": (concerns_raw[:500] if concerns_raw else "NA"),
             }
         )
@@ -941,6 +991,7 @@ async def public_create_pre_registration_batch(
             age=row["age"],
             role=row["role"],
             is_pk=row["is_pk"],
+            category=row["category"],
             concerns=row["concerns"],
             contact_number=clean_contact,
             amount_paid=row_amount,
@@ -989,6 +1040,19 @@ def update_pre_registration(
     new_circuit_id = data.get("circuit_id", prereg.circuit_id)
     new_church_id = data.get("church_id", prereg.church_id)
     validate_org_hierarchy(db, new_zone_id, new_circuit_id, new_church_id)
+
+    if "category" in data or "age" in data or "is_pk" in data:
+        try:
+            current_category = data.get("category", prereg.category)
+            if data.get("is_pk") is False and "category" not in data and current_category == "pk":
+                current_category = None  # unticking PK also clears the PK category
+            data["category"], data["is_pk"] = resolve_category(
+                current_category,
+                data.get("age", prereg.age),
+                bool(data.get("is_pk", prereg.is_pk)),
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
 
     for field_name, value in data.items():
         if field_name in ("registration_type", "fee_note"):
@@ -1070,6 +1134,7 @@ def approve_pre_registration(
         age=prereg.age,
         role=prereg.role,
         is_pk=bool(prereg.is_pk),
+        category=prereg.category,
         concerns=prereg.concerns or "NA",
         registration_type="pre_registration",
         amount_paid=resolved_amount,

@@ -317,6 +317,7 @@ export const api = {
       church_id?: number | string;
       role?: string;
       is_pk?: boolean | string;
+      category?: string;
       sort_by?: string;
       order?: string;
       page?: number;

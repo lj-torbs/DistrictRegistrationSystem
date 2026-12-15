@@ -172,6 +172,7 @@ class Delegate(Base):
     age: Mapped[int] = mapped_column(Integer, nullable=False)
     role: Mapped[str] = mapped_column(String(50), default="delegate", index=True, nullable=False)
     is_pk: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    category: Mapped[str | None] = mapped_column(String(30), nullable=True, index=True)
     concerns: Mapped[str | None] = mapped_column(Text, default="NA", nullable=True)
     registration_type: Mapped[str] = mapped_column(String(30), default="onsite", index=True, nullable=False)
     amount_paid: Mapped[float | None] = mapped_column(Float, nullable=True)
@@ -225,6 +226,7 @@ class PreRegistration(Base):
     age: Mapped[int] = mapped_column(Integer, nullable=False)
     role: Mapped[str] = mapped_column(String(50), default="delegate", index=True, nullable=False)
     is_pk: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    category: Mapped[str | None] = mapped_column(String(30), nullable=True, index=True)
     concerns: Mapped[str | None] = mapped_column(Text, default="NA", nullable=True)
 
     contact_number: Mapped[str | None] = mapped_column(String(50), nullable=True)

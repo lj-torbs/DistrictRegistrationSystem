@@ -87,6 +87,10 @@ def run_schema_migrations(target_engine: Engine) -> None:
             ("registration_type", "VARCHAR(30) NOT NULL DEFAULT 'onsite'"),
             ("amount_paid", float_type),
             ("fee_note", "TEXT"),
+            ("category", "VARCHAR(30)"),
+        ],
+        "pre_registrations": [
+            ("category", "VARCHAR(30)"),
         ],
         "churches": [
             ("contribution_paid", bool_false_col),

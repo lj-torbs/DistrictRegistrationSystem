@@ -1,3 +1,4 @@
+import type { DelegateCategory } from '../utils/categories';
 export type DelegateRole =
   | 'delegate'
   | 'pastor'
@@ -154,6 +155,7 @@ export interface Delegate {
   age_category: AgeCategory;
   role: DelegateRole;
   is_pk: boolean;
+  category: DelegateCategory | null;
   concerns: string | null;
   registration_type: RegistrationType;
   amount_paid: number | null;
@@ -176,6 +178,7 @@ export interface DelegateCreate {
   age: number;
   role?: DelegateRole;
   is_pk?: boolean;
+  category?: DelegateCategory | '' | null;
   concerns?: string | null;
   registration_type?: RegistrationType;
   amount_paid?: number | null;
@@ -196,6 +199,7 @@ export interface DelegateBatchItem {
   age: number;
   role?: DelegateRole;
   is_pk?: boolean;
+  category?: DelegateCategory | '' | null;
   concerns?: string | null;
   registration_type?: RegistrationType;
   amount_paid?: number | null;
@@ -225,6 +229,7 @@ export interface PreRegistration {
   age_category: AgeCategory;
   role: DelegateRole;
   is_pk: boolean;
+  category: DelegateCategory | null;
   concerns: string | null;
   contact_number: string | null;
   amount_paid: number | null;
@@ -250,6 +255,7 @@ export interface PreRegistrationCreate {
   age: number;
   role?: DelegateRole;
   is_pk?: boolean;
+  category?: DelegateCategory | '' | null;
   concerns?: string | null;
   contact_number?: string | null;
   amount_paid?: number | null;

@@ -30,6 +30,8 @@ import {
   type OrgSelectionMeta,
 } from '../components/ui/OrgCascadeSelect';
 import { CustomSelect } from '../components/ui/CustomSelect';
+import { CategoryPicker } from '../components/ui/CategoryPicker';
+import { categoryAgeError, categoryOptions, categoryShort, type DelegateCategory } from '../utils/categories';
 import { AgeCategoryBadge, PkBadge, RoleBadge } from '../components/ui/Badges';
 import { LiveIdCardPreview } from '../components/delegates/LiveIdCardPreview';
 import { useToast } from '../context/ToastContext';
@@ -45,6 +47,7 @@ interface DelegateDraft {
   age: string;
   role: DelegateRole;
   is_pk: boolean;
+  category: string;
   concerns: string;
   registration_type: RegistrationType;
   amount_paid: string;
@@ -79,7 +82,11 @@ function loadDelegateDraft(): DelegateWizardDraft | null {
   try {
     const raw = localStorage.getItem(DELEGATE_DRAFT_KEY);
     if (!raw) return null;
-    return JSON.parse(raw) as DelegateWizardDraft;
+    const parsed = JSON.parse(raw) as DelegateWizardDraft;
+    // Drafts saved before categories existed have no category field.
+    parsed.single = { ...parsed.single, category: parsed.single.category ?? '' };
+    parsed.group = (parsed.group ?? []).map((d) => ({ ...d, category: d.category ?? '' }));
+    return parsed;
   } catch {
     return null;
   }
@@ -98,6 +105,7 @@ function createEmptyDraft(defaults?: Partial<Omit<DelegateDraft, 'key'>>): Deleg
     age: '',
     role: 'delegate',
     is_pk: false,
+    category: '',
     concerns: '',
     registration_type: 'onsite',
     amount_paid: '750',
@@ -305,6 +313,7 @@ export const CreateDelegatePage: React.FC = () => {
       last_name: item.last_name,
       role: item.role,
       is_pk: item.is_pk,
+      category: item.category,
       concerns: item.concerns,
       registration_type: 'onsite',
       amount_paid: String(onsiteFee),
@@ -430,7 +439,24 @@ export const CreateDelegatePage: React.FC = () => {
       }
     }
 
+    if (mode === 'individual') {
+      const problem = categoryAgeError(single.category, Number(single.age));
+      if (problem) {
+        setError(problem);
+        return;
+      }
+    }
+
     if (mode === 'group') {
+      const groupProblemIdx = group.findIndex(
+        (d) => !isDraftEmpty(d) && categoryAgeError(d.category, Number(d.age))
+      );
+      if (groupProblemIdx !== -1) {
+        setError(
+          `Delegate #${groupProblemIdx + 1}: ${categoryAgeError(group[groupProblemIdx].category, Number(group[groupProblemIdx].age))}`
+        );
+        return;
+      }
       if (duplicateKeys.size > 0) {
         setError(
           'Your batch contains duplicate delegate names. Please resolve highlighted rows before submitting.'
@@ -485,6 +511,7 @@ export const CreateDelegatePage: React.FC = () => {
           age: Number(single.age),
           role: single.role,
           is_pk: single.is_pk,
+          category: (single.category || null) as DelegateCategory | null,
           concerns: single.concerns.trim() || 'NA',
           registration_type: single.registration_type,
           amount_paid: resolvedAmount,
@@ -538,6 +565,7 @@ export const CreateDelegatePage: React.FC = () => {
               age: Number(d.age),
               role: d.role,
               is_pk: d.is_pk,
+              category: (d.category || null) as DelegateCategory | null,
               concerns: d.concerns.trim() || 'NA',
               registration_type: d.registration_type,
               amount_paid: resolvedAmount,
@@ -576,6 +604,7 @@ export const CreateDelegatePage: React.FC = () => {
               age: Number(single.age),
               role: single.role,
               is_pk: single.is_pk,
+              category: (single.category || null) as DelegateCategory | null,
               concerns: single.concerns.trim() || 'NA',
               registration_type: single.registration_type,
               amount_paid: resolvedAmount,
@@ -627,6 +656,7 @@ export const CreateDelegatePage: React.FC = () => {
                   age: Number(d.age),
                   role: d.role,
                   is_pk: d.is_pk,
+                  category: (d.category || null) as DelegateCategory | null,
                   concerns: d.concerns.trim() || 'NA',
                   registration_type: d.registration_type,
                   amount_paid: resolvedAmount,
@@ -1055,40 +1085,21 @@ export const CreateDelegatePage: React.FC = () => {
                     </div>
                   </div>
 
-                  <div className="sm:col-span-4">
-                    <label className="fi-label">Special Tag</label>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={single.is_pk}
-                      onClick={() =>
-                        setSingle((p) => ({ ...p, is_pk: !p.is_pk }))
-                      }
-                      className={`flex w-full items-center justify-between rounded-lg border px-3.5 py-2 text-left transition ${
-                        single.is_pk
-                          ? 'border-amber-500 bg-amber-50 text-amber-950 ring-2 ring-amber-500/20'
-                          : 'border-slate-200 bg-slate-50/70 text-slate-700 hover:bg-slate-100/70'
-                      }`}
-                    >
-                      <div>
-                        <p className="text-xs font-bold">Pastor&apos;s Kid (PK)</p>
-                        <p className="text-[11px] text-slate-500">
-                          {single.is_pk ? 'Marked as PK' : 'Not a PK'}
-                        </p>
-                      </div>
-                      <span
-                        className={`relative inline-flex h-5 w-9 shrink-0 rounded-full transition-colors ${
-                          single.is_pk ? 'bg-amber-600' : 'bg-slate-300'
-                        }`}
-                      >
-                        <span
-                          className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition mt-0.5 ${
-                            single.is_pk ? 'translate-x-4' : 'translate-x-0.5'
-                          }`}
-                        />
-                      </span>
-                    </button>
-                  </div>
+                </div>
+
+                <div>
+                  <label className="fi-label">Registration category</label>
+                  <CategoryPicker
+                    value={single.category}
+                    age={single.age.trim() ? Number(single.age) : null}
+                    onChange={(val) =>
+                      setSingle((p) => ({
+                        ...p,
+                        category: val,
+                        is_pk: val === 'pk' ? true : val === '' && p.category === 'pk' ? false : p.is_pk,
+                      }))
+                    }
+                  />
                 </div>
 
                 {/* Row 4: Medical / Dietary Concerns + Quick Chips */}
@@ -1499,35 +1510,18 @@ export const CreateDelegatePage: React.FC = () => {
                               />
                             </div>
                             <div className="sm:col-span-3">
-                              <label className="fi-label">Pastor&apos;s Kid</label>
-                              <button
-                                type="button"
-                                role="switch"
-                                aria-checked={item.is_pk}
-                                onClick={() =>
+                              <label className="fi-label">Category</label>
+                              <CustomSelect
+                                value={item.category}
+                                onChange={(val) =>
                                   updateGroupItem(item.key, {
-                                    is_pk: !item.is_pk,
+                                    category: val,
+                                    is_pk: val === 'pk' ? true : item.category === 'pk' ? false : item.is_pk,
                                   })
                                 }
-                                className={`flex h-[38px] w-full items-center justify-between rounded-lg border px-3 text-xs font-semibold transition ${
-                                  item.is_pk
-                                    ? 'border-amber-500 bg-amber-50 text-amber-900'
-                                    : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50'
-                                }`}
-                              >
-                                <span>{item.is_pk ? 'PK: YES' : 'PK: NO'}</span>
-                                <span
-                                  className={`relative inline-flex h-5 w-9 shrink-0 rounded-full transition-colors ${
-                                    item.is_pk ? 'bg-amber-600' : 'bg-slate-300'
-                                  }`}
-                                >
-                                  <span
-                                    className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition mt-0.5 ${
-                                      item.is_pk ? 'translate-x-4' : 'translate-x-0.5'
-                                    }`}
-                                  />
-                                </span>
-                              </button>
+                                options={categoryOptions()}
+                                ariaLabel="Category"
+                              />
                             </div>
                           </div>
 
@@ -1642,7 +1636,7 @@ export const CreateDelegatePage: React.FC = () => {
                           Age <span className="text-rose-500">*</span>
                         </th>
                         <th className="w-32 px-1.5 py-2.5">Role</th>
-                        <th className="w-10 px-1 py-2.5 text-center">PK</th>
+                        <th className="w-32 px-1 py-2.5 text-left">Category</th>
                         <th className="w-28 px-1.5 py-2.5">Concerns</th>
                         <th className="w-24 px-1.5 py-2.5">Amount (₱)</th>
                         <th className="w-32 px-1.5 py-2.5">Fee Note</th>
@@ -1773,16 +1767,19 @@ export const CreateDelegatePage: React.FC = () => {
                                 ariaLabel="Role"
                               />
                             </td>
-                            <td className="px-1.5 py-2 text-center">
-                              <input
-                                type="checkbox"
-                                checked={item.is_pk}
-                                onChange={(e) =>
+                            <td className="px-1.5 py-2">
+                              <CustomSelect
+                                size="xs"
+                                value={item.category}
+                                onChange={(val) =>
                                   updateGroupItem(item.key, {
-                                    is_pk: e.target.checked,
+                                    category: val,
+                                    is_pk: val === 'pk' ? true : item.category === 'pk' ? false : item.is_pk,
                                   })
                                 }
-                                className="h-4 w-4 rounded border-slate-300 text-amber-600 focus:ring-amber-500"
+                                menuMinWidth={200}
+                                options={categoryOptions()}
+                                ariaLabel="Category"
                               />
                             </td>
                             <td className="px-1.5 py-2">
@@ -2006,7 +2003,7 @@ export const CreateDelegatePage: React.FC = () => {
                       .join(' ')}
                   </p>
                   <p className="text-xs text-stone-500">
-                    Age {single.age} · {single.role} {single.is_pk ? '· PK' : ''}
+                    Age {single.age} · {single.role}{single.category ? ` · ${categoryShort(single.category)}` : single.is_pk ? ' · PK' : ''}
                   </p>
                 </div>
                 <div>
@@ -2091,7 +2088,7 @@ export const CreateDelegatePage: React.FC = () => {
                               .join(' ')}
                           </td>
                           <td className="px-4 py-2.5 text-xs text-stone-600">
-                            {d.age} · {d.role} {d.is_pk ? '· PK' : ''}
+                            {d.age} · {d.role}{d.category ? ` · ${categoryShort(d.category)}` : d.is_pk ? ' · PK' : ''}
                           </td>
                           <td className="px-4 py-2.5 text-xs text-stone-600">
                             {d.registration_type === 'pre_registration' ? 'Pre-Reg' : 'On-Site'}
