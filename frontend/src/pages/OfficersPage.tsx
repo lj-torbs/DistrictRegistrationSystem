@@ -86,6 +86,7 @@ export const OfficersPage: React.FC = () => {
   const [roleLabel, setRoleLabel] = useState('');
   const [isAdminValue, setIsAdminValue] = useState('false');
   const [canViewFinanceValue, setCanViewFinanceValue] = useState('true');
+  const [canToggleFoodValue, setCanToggleFoodValue] = useState('false');
   const [isActiveValue, setIsActiveValue] = useState('true');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -165,6 +166,7 @@ export const OfficersPage: React.FC = () => {
     setRoleLabel('');
     setIsAdminValue('false');
     setCanViewFinanceValue('true');
+    setCanToggleFoodValue('false');
     setIsActiveValue('true');
     setPassword('');
     setConfirmPassword('');
@@ -181,6 +183,7 @@ export const OfficersPage: React.FC = () => {
     setRoleLabel(officer.role_label || '');
     setIsAdminValue(officer.is_admin ? 'true' : 'false');
     setCanViewFinanceValue(officer.is_admin || officer.can_view_finance !== false ? 'true' : 'false');
+    setCanToggleFoodValue(officer.is_admin || officer.can_toggle_food === true ? 'true' : 'false');
     setIsActiveValue(officer.is_active ? 'true' : 'false');
     setPassword('');
     setConfirmPassword('');
@@ -244,6 +247,7 @@ export const OfficersPage: React.FC = () => {
           role_label: trimmedRole ? trimmedRole : null,
           is_admin: isAdminValue === 'true',
           can_view_finance: isAdminValue === 'true' ? true : canViewFinanceValue === 'true',
+          can_toggle_food: isAdminValue === 'true' ? true : canToggleFoodValue === 'true',
           is_active: isActiveValue === 'true',
         };
         await api.officers.update(editingOfficer.id, payload);
@@ -256,6 +260,7 @@ export const OfficersPage: React.FC = () => {
           role_label: trimmedRole ? trimmedRole : null,
           is_admin: isAdminValue === 'true',
           can_view_finance: isAdminValue === 'true' ? true : canViewFinanceValue === 'true',
+          can_toggle_food: isAdminValue === 'true' ? true : canToggleFoodValue === 'true',
           is_active: isActiveValue === 'true',
         };
         await api.officers.create(payload);
@@ -553,6 +558,11 @@ export const OfficersPage: React.FC = () => {
                               Counts only
                             </span>
                           )}
+                          {!officer.is_admin && officer.can_toggle_food && (
+                            <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
+                              Food option
+                            </span>
+                          )}
                         </div>
                       </td>
 
@@ -742,7 +752,10 @@ export const OfficersPage: React.FC = () => {
                 value={isAdminValue}
                 onChange={(val) => {
                   setIsAdminValue(val);
-                  if (val === 'true') setCanViewFinanceValue('true');
+                  if (val === 'true') {
+                    setCanViewFinanceValue('true');
+                    setCanToggleFoodValue('true');
+                  }
                 }}
                 options={ACCESS_LEVEL_OPTIONS}
                 disabled={isEditingSelf}
@@ -794,6 +807,31 @@ export const OfficersPage: React.FC = () => {
               {isAdminValue === 'true'
                 ? 'Administrators always have full Finance & Cash Flow access.'
                 : 'Restrict encoders who only need delegate counts without seeing pesos or vouchers.'}
+            </p>
+          </div>
+
+          <div>
+            <label className="fi-label">Without-Food Registration (Registration Table)</label>
+            <CustomSelect
+              value={isAdminValue === 'true' ? 'true' : canToggleFoodValue}
+              onChange={setCanToggleFoodValue}
+              disabled={isAdminValue === 'true'}
+              options={[
+                {
+                  value: 'true',
+                  label: 'Allowed — Registration Committee / Table (can mark Without Food)',
+                },
+                {
+                  value: 'false',
+                  label: 'Disabled — Standard registration (With Food only)',
+                },
+              ]}
+              ariaLabel="Without-Food Registration Access"
+            />
+            <p className="mt-1 text-[11px] text-stone-500">
+              {isAdminValue === 'true'
+                ? 'Administrators always have access to the Without Food option.'
+                : 'Only enable this for Registration Committee / Registration Table accounts.'}
             </p>
           </div>
 

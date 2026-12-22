@@ -43,6 +43,7 @@ import { Modal } from '../components/ui/Modal';
 import { ConfirmModal } from '../components/ui/ConfirmModal';
 import { OrgCascadeSelect, type OrgSelectionMeta } from '../components/ui/OrgCascadeSelect';
 import { LiveIdCardPreview } from '../components/delegates/LiveIdCardPreview';
+import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import {
   computeAgeCategory,
@@ -95,6 +96,8 @@ const FeeCell: React.FC<{ d: Delegate }> = ({ d }) => {
 };
 
 export const DelegatesPage: React.FC = () => {
+  const { user } = useAuth();
+  const canToggleFood = Boolean(user?.is_admin || user?.can_toggle_food);
   const toast = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -106,6 +109,7 @@ export const DelegatesPage: React.FC = () => {
   const [churchId, setChurchId] = useState(searchParams.get('church_id') || '');
   const [role, setRole] = useState(searchParams.get('role') || '');
   const [isPk, setIsPk] = useState(searchParams.get('is_pk') || '');
+  const [foodFilter, setFoodFilter] = useState(searchParams.get('include_food') || '');
   const [categoryFilter, setCategoryFilter] = useState(searchParams.get('category') || '');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
@@ -113,7 +117,13 @@ export const DelegatesPage: React.FC = () => {
   // Sorting runs on the server so it applies to every page, not just the one on screen
   const [sortBy, setSortBy] = useState<DelegateSortKey>('newest');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
-  const [summary, setSummary] = useState<{ pastors: number; pk: number; no_fee: number } | null>(null);
+  const [summary, setSummary] = useState<{
+    pastors: number;
+    pk: number;
+    no_fee: number;
+    food_included?: number;
+    food_excluded?: number;
+  } | null>(null);
   const toggleSort = (key: DelegateSortKey) => {
     if (sortBy === key) {
       setSortOrder((o) => (o === 'asc' ? 'desc' : 'asc'));
@@ -157,6 +167,7 @@ export const DelegatesPage: React.FC = () => {
     registration_type: 'onsite' as RegistrationType,
     amount_paid: '',
     fee_note: '',
+    include_food: true,
     zoneId: '',
     circuitId: '',
     churchId: '',
@@ -230,6 +241,7 @@ export const DelegatesPage: React.FC = () => {
         church_id: churchId || undefined,
         role: role || undefined,
         is_pk: isPk === '' ? undefined : isPk === 'true',
+        include_food: foodFilter === '' ? undefined : foodFilter === 'true',
         category: categoryFilter || undefined,
         sort_by: sortBy,
         order: sortOrder,
@@ -244,7 +256,7 @@ export const DelegatesPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [debouncedSearch, zoneId, circuitId, churchId, role, isPk, categoryFilter, sortBy, sortOrder, page, pageSize, toast]);
+  }, [debouncedSearch, zoneId, circuitId, churchId, role, isPk, foodFilter, categoryFilter, sortBy, sortOrder, page, pageSize, toast]);
 
   useEffect(() => {
     fetchDelegates();
@@ -258,12 +270,13 @@ export const DelegatesPage: React.FC = () => {
     setChurchId('');
     setRole('');
     setIsPk('');
+    setFoodFilter('');
     setCategoryFilter('');
     setPage(1);
     setSearchParams({});
   };
 
-  const hasFilters = Boolean(search || zoneId || circuitId || churchId || role || isPk || categoryFilter);
+  const hasFilters = Boolean(search || zoneId || circuitId || churchId || role || isPk || foodFilter || categoryFilter);
 
   // Selection helpers
   const allVisibleSelected =
@@ -370,6 +383,7 @@ export const DelegatesPage: React.FC = () => {
           ? String(d.amount_paid)
           : String(stdFee),
       fee_note: d.fee_note || '',
+      include_food: d.include_food !== false,
       zoneId: String(d.zone_id),
       circuitId: String(d.circuit_id),
       churchId: String(d.church_id),
@@ -412,6 +426,7 @@ export const DelegatesPage: React.FC = () => {
         registration_type: editForm.registration_type,
         amount_paid: trimmedAmount !== '' ? Number(trimmedAmount) : null,
         fee_note: editForm.fee_note.trim() || null,
+        ...(canToggleFood ? { include_food: editForm.include_food } : {}),
         zone_id: Number(editForm.zoneId),
         circuit_id: Number(editForm.circuitId),
         church_id: Number(editForm.churchId),
@@ -482,6 +497,22 @@ export const DelegatesPage: React.FC = () => {
                 {summary.pk} PK
                 {' · '}
                 {summary.no_fee} with no fee
+                {typeof summary.food_included === 'number' && (
+                  <>
+                    {' · '}
+                    <span className="font-medium text-emerald-700">
+                      {summary.food_included} with food
+                    </span>
+                    {(summary.food_excluded ?? 0) > 0 && (
+                      <>
+                        {' · '}
+                        <span className="font-medium text-amber-800">
+                          {summary.food_excluded} no food
+                        </span>
+                      </>
+                    )}
+                  </>
+                )}
               </>
             )}
           </p>
@@ -613,6 +644,32 @@ export const DelegatesPage: React.FC = () => {
                 className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
                   isPk === opt.value
                     ? 'bg-amber-100 text-amber-900 ring-1 ring-inset ring-amber-600/25'
+                    : 'bg-stone-100 text-stone-600 hover:bg-stone-200/70'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-medium text-stone-600">Food</span>
+            {[
+              { value: '', label: 'All' },
+              { value: 'true', label: 'With Food' },
+              { value: 'false', label: 'No Food' },
+            ].map((opt) => (
+              <button
+                key={`food-${opt.label}`}
+                type="button"
+                onClick={() => {
+                  setFoodFilter(opt.value);
+                  setPage(1);
+                }}
+                aria-pressed={foodFilter === opt.value}
+                className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                  foodFilter === opt.value
+                    ? 'bg-emerald-100 text-emerald-900 ring-1 ring-inset ring-emerald-600/25'
                     : 'bg-stone-100 text-stone-600 hover:bg-stone-200/70'
                 }`}
               >
@@ -882,6 +939,14 @@ export const DelegatesPage: React.FC = () => {
                                 title={categoryInfo(d.category)?.label ?? "Pastor's kid"}
                               >
                                 {d.category ? categoryShort(d.category) : 'PK'}
+                              </span>
+                            )}
+                            {d.include_food === false && (
+                              <span
+                                className="shrink-0 rounded bg-amber-100 px-1.5 text-[11px] font-semibold text-amber-900"
+                                title="Registered without food"
+                              >
+                                No Food
                               </span>
                             )}
                             {d.concerns && d.concerns !== 'NA' && (
@@ -1229,6 +1294,43 @@ export const DelegatesPage: React.FC = () => {
                   />
                 </div>
               </div>
+
+              {canToggleFood && (
+                <div className="flex flex-col justify-between gap-2 rounded-xl border border-amber-200/80 bg-amber-50/40 px-4 py-3 sm:flex-row sm:items-center">
+                  <div>
+                    <p className="text-xs font-semibold text-stone-800">
+                      Meal / Food Availment (Registration Table)
+                    </p>
+                    <p className="text-[11px] text-stone-500">
+                      Mark whether food is included in this delegate&apos;s registration.
+                    </p>
+                  </div>
+                  <div className="inline-flex rounded-lg border border-stone-200 bg-white p-0.5 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => setEditForm((p) => ({ ...p, include_food: true }))}
+                      className={`rounded-md px-3 py-1 font-semibold transition ${
+                        editForm.include_food
+                          ? 'bg-emerald-600 text-white shadow-sm'
+                          : 'text-stone-600 hover:text-stone-900'
+                      }`}
+                    >
+                      With Food
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditForm((p) => ({ ...p, include_food: false }))}
+                      className={`rounded-md px-3 py-1 font-semibold transition ${
+                        !editForm.include_food
+                          ? 'bg-amber-600 text-white shadow-sm'
+                          : 'text-stone-600 hover:text-stone-900'
+                      }`}
+                    >
+                      No Food
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Right Live ID Card Preview */}

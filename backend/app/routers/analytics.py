@@ -55,6 +55,7 @@ def get_analytics_overview(
             Delegate.is_pk,
             Delegate.registration_type,
             Delegate.amount_paid,
+            Delegate.include_food,
         )
     ).all()
 
@@ -81,6 +82,8 @@ def get_analytics_overview(
     onsite_delegates_count = 0
     prereg_approved_count = 0
     pending_pre_registrations = 0
+    food_included_count = 0
+    food_excluded_count = 0
 
     onsite_amount_total = 0.0
     prereg_approved_amount_total = 0.0
@@ -96,7 +99,11 @@ def get_analytics_overview(
     role_counter: Counter[str] = Counter()
     age_cat_counter: Counter[str] = Counter()
 
-    for zone_id, role, age, is_pk, reg_type, amount_paid in delegate_rows:
+    for zone_id, role, age, is_pk, reg_type, amount_paid, include_food in delegate_rows:
+        if include_food is False:
+            food_excluded_count += 1
+        else:
+            food_included_count += 1
         norm_role = (role or "delegate").strip().lower()
         role_counter[norm_role] += 1
         age_cat_counter[compute_age_category(age)] += 1
@@ -221,6 +228,8 @@ def get_analytics_overview(
         combined_total_delegates=total_delegates + pending_pre_registrations,
         onsite_delegates_count=onsite_delegates_count,
         prereg_approved_count=prereg_approved_count,
+        food_included_count=food_included_count,
+        food_excluded_count=food_excluded_count,
         onsite_amount_total=onsite_amount_total,
         prereg_approved_amount_total=prereg_approved_amount_total,
         prereg_pending_amount_total=prereg_pending_amount_total,

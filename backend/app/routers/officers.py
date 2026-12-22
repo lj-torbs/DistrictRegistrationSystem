@@ -127,6 +127,7 @@ def create_officer(
         is_admin=payload.is_admin,
         is_active=payload.is_active,
         can_view_finance=True if payload.is_admin else bool(payload.can_view_finance),
+        can_toggle_food=True if payload.is_admin else bool(payload.can_toggle_food),
         has_completed_tutorial=False,
     )
     db.add(officer)
@@ -202,8 +203,11 @@ def update_officer(
             officer.is_active = payload.is_active
         if "can_view_finance" in fields_set and payload.can_view_finance is not None:
             officer.can_view_finance = bool(payload.can_view_finance)
+        if "can_toggle_food" in fields_set and payload.can_toggle_food is not None:
+            officer.can_toggle_food = bool(payload.can_toggle_food)
         if officer.is_admin:
             officer.can_view_finance = True
+            officer.can_toggle_food = True
 
         officer.updated_at = utcnow()
         try:

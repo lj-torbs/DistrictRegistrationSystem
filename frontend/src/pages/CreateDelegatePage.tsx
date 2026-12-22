@@ -34,6 +34,7 @@ import { CategoryPicker } from '../components/ui/CategoryPicker';
 import { categoryAgeError, categoryOptions, categoryShort, type DelegateCategory } from '../utils/categories';
 import { AgeCategoryBadge, PkBadge, RoleBadge } from '../components/ui/Badges';
 import { LiveIdCardPreview } from '../components/delegates/LiveIdCardPreview';
+import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { computeAgeCategory, formatCurrency } from '../utils/format';
 
@@ -52,6 +53,7 @@ interface DelegateDraft {
   registration_type: RegistrationType;
   amount_paid: string;
   fee_note: string;
+  include_food: boolean;
   feeDirty?: boolean;
   collapsed?: boolean;
 }
@@ -84,8 +86,16 @@ function loadDelegateDraft(): DelegateWizardDraft | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as DelegateWizardDraft;
     // Drafts saved before categories existed have no category field.
-    parsed.single = { ...parsed.single, category: parsed.single.category ?? '' };
-    parsed.group = (parsed.group ?? []).map((d) => ({ ...d, category: d.category ?? '' }));
+    parsed.single = {
+      ...parsed.single,
+      category: parsed.single.category ?? '',
+      include_food: parsed.single.include_food ?? true,
+    };
+    parsed.group = (parsed.group ?? []).map((d) => ({
+      ...d,
+      category: d.category ?? '',
+      include_food: d.include_food ?? true,
+    }));
     return parsed;
   } catch {
     return null;
@@ -110,6 +120,7 @@ function createEmptyDraft(defaults?: Partial<Omit<DelegateDraft, 'key'>>): Deleg
     registration_type: 'onsite',
     amount_paid: '750',
     fee_note: '',
+    include_food: true,
     feeDirty: false,
     collapsed: false,
     ...defaults,
@@ -158,6 +169,8 @@ function loadLastOrg(): SavedLastOrg | null {
 
 export const CreateDelegatePage: React.FC = () => {
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const canToggleFood = Boolean(user?.is_admin || user?.can_toggle_food);
   const toast = useToast();
   const [initialDraft] = useState<DelegateWizardDraft | null>(() => loadDelegateDraft());
 
@@ -516,6 +529,7 @@ export const CreateDelegatePage: React.FC = () => {
           registration_type: single.registration_type,
           amount_paid: resolvedAmount,
           fee_note: single.fee_note.trim() || null,
+          include_food: canToggleFood ? single.include_food : true,
         });
 
         if (submitAction === 'another') {
@@ -570,6 +584,7 @@ export const CreateDelegatePage: React.FC = () => {
               registration_type: d.registration_type,
               amount_paid: resolvedAmount,
               fee_note: d.fee_note.trim() || null,
+              include_food: canToggleFood ? (d.include_food ?? true) : true,
             };
           }),
         });
@@ -609,6 +624,7 @@ export const CreateDelegatePage: React.FC = () => {
               registration_type: single.registration_type,
               amount_paid: resolvedAmount,
               fee_note: single.fee_note.trim() || null,
+              include_food: canToggleFood ? single.include_food : true,
             };
             await enqueueOfflineSubmission({
               kind: 'delegate',
@@ -661,6 +677,7 @@ export const CreateDelegatePage: React.FC = () => {
                   registration_type: d.registration_type,
                   amount_paid: resolvedAmount,
                   fee_note: d.fee_note.trim() || null,
+                  include_food: canToggleFood ? (d.include_food ?? true) : true,
                 };
               }),
             };
@@ -1991,6 +2008,43 @@ export const CreateDelegatePage: React.FC = () => {
                     />
                   </div>
                 </div>
+
+                {canToggleFood && (
+                  <div className="mt-4 flex flex-col justify-between gap-2 rounded-lg border border-amber-200/80 bg-white px-3.5 py-2.5 sm:flex-row sm:items-center">
+                    <div>
+                      <p className="text-xs font-semibold text-stone-800">
+                        Meal / Food Availment (Registration Table)
+                      </p>
+                      <p className="text-[11px] text-stone-500">
+                        Uncheck if delegate is registering without food included.
+                      </p>
+                    </div>
+                    <div className="inline-flex rounded-lg border border-stone-200 bg-stone-50 p-0.5 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => setSingle((p) => ({ ...p, include_food: true }))}
+                        className={`rounded-md px-3 py-1 font-semibold transition ${
+                          single.include_food
+                            ? 'bg-emerald-600 text-white shadow-sm'
+                            : 'text-stone-600 hover:text-stone-900'
+                        }`}
+                      >
+                        With Food
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSingle((p) => ({ ...p, include_food: false }))}
+                        className={`rounded-md px-3 py-1 font-semibold transition ${
+                          !single.include_food
+                            ? 'bg-amber-600 text-white shadow-sm'
+                            : 'text-stone-600 hover:text-stone-900'
+                        }`}
+                      >
+                        No Food
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Clean Review Details */}
@@ -2068,6 +2122,7 @@ export const CreateDelegatePage: React.FC = () => {
                     <th className="px-4 py-2.5">Delegate Name</th>
                     <th className="px-4 py-2.5">Age / Role</th>
                     <th className="px-4 py-2.5">Type</th>
+                    {canToggleFood && <th className="px-4 py-2.5">Food</th>}
                     <th className="px-4 py-2.5 text-right">Amount Paid</th>
                   </tr>
                 </thead>
@@ -2093,6 +2148,25 @@ export const CreateDelegatePage: React.FC = () => {
                           <td className="px-4 py-2.5 text-xs text-stone-600">
                             {d.registration_type === 'pre_registration' ? 'Pre-Reg' : 'On-Site'}
                           </td>
+                          {canToggleFood && (
+                            <td className="px-4 py-2.5">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  updateGroupItem(d.key, {
+                                    include_food: !(d.include_food ?? true),
+                                  })
+                                }
+                                className={`rounded-full px-2.5 py-0.5 text-xs font-semibold transition ${
+                                  d.include_food !== false
+                                    ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-600/20 hover:bg-emerald-100'
+                                    : 'bg-amber-100 text-amber-900 ring-1 ring-amber-500/30 hover:bg-amber-200'
+                                }`}
+                              >
+                                {d.include_food !== false ? 'With Food' : 'No Food'}
+                              </button>
+                            </td>
+                          )}
                           <td className="px-4 py-2.5 text-right font-semibold tabular-nums text-stone-900">
                             {formatCurrency(amt)}
                           </td>

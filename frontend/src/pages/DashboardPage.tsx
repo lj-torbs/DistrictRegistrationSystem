@@ -288,6 +288,14 @@ export const DashboardPage: React.FC = () => {
             <dd className="text-xs text-stone-600">
               {confirmed} confirmed · {pastors} pastors · {o?.total_pk ?? 0} PK
             </dd>
+            <dd className="mt-0.5 text-xs text-stone-600">
+              <span className="font-medium text-emerald-700">
+                {o?.food_included_count ?? confirmed} with food
+              </span>
+              {(o?.food_excluded_count ?? 0) > 0 && (
+                <> · <span className="font-medium text-amber-800">{o?.food_excluded_count} no food</span></>
+              )}
+            </dd>
           </div>
           {canViewFinance && (
             <div className="md:px-5 md:last:pr-0">

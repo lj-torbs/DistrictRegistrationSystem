@@ -142,7 +142,7 @@ class UserOut(BaseModel):
     is_admin: bool = False
     is_active: bool = True
     can_view_finance: bool = True
-    can_view_finance: bool = True
+    can_toggle_food: bool = False
     has_completed_tutorial: bool = False
     role_label: str | None = None
     created_at: datetime | None = None
@@ -173,6 +173,7 @@ class OfficerCreate(BaseModel):
     is_admin: bool = False
     is_active: bool = True
     can_view_finance: bool = True
+    can_toggle_food: bool = False
 
     @field_validator("name", mode="before")
     @classmethod
@@ -216,6 +217,7 @@ class OfficerUpdate(BaseModel):
     is_admin: bool | None = None
     is_active: bool | None = None
     can_view_finance: bool | None = None
+    can_toggle_food: bool | None = None
 
     @field_validator("name", mode="before")
     @classmethod
@@ -433,6 +435,7 @@ class DelegateBase(BaseModel):
     concerns: str | None = "NA"
     registration_type: RegistrationType = "onsite"
     amount_paid: float | None = Field(default=None, ge=0)
+    include_food: bool = True
 
     @field_validator("category", mode="before")
     @classmethod
@@ -523,6 +526,7 @@ class DelegateUpdate(BaseModel):
     registration_type: RegistrationType | None = None
     amount_paid: float | None = Field(default=None, ge=0)
     fee_note: str | None = Field(default=None, max_length=255)
+    include_food: bool | None = None
     zone_id: int | None = None
     circuit_id: int | None = None
     church_id: int | None = None
@@ -585,6 +589,7 @@ class DelegateOut(BaseModel):
     registration_type: str
     amount_paid: float | None
     fee_note: str | None = None
+    include_food: bool = True
     zone_id: int
     zone_name: str
     circuit_id: int
@@ -600,6 +605,8 @@ class DelegateListSummary(BaseModel):
     pastors: int = 0
     pk: int = 0
     no_fee: int = 0
+    food_included: int = 0
+    food_excluded: int = 0
 
 
 class DelegateListResponse(BaseModel):
@@ -756,6 +763,8 @@ class AnalyticsOverviewOut(BaseModel):
     combined_total_delegates: int
     onsite_delegates_count: int
     prereg_approved_count: int
+    food_included_count: int = 0
+    food_excluded_count: int = 0
     onsite_amount_total: float
     prereg_approved_amount_total: float
     prereg_pending_amount_total: float
@@ -1050,6 +1059,7 @@ def user_to_out(user: User) -> UserOut:
         is_admin=bool(user.is_admin),
         is_active=bool(user.is_active),
         can_view_finance=bool(user.is_admin or getattr(user, "can_view_finance", True)),
+        can_toggle_food=bool(user.is_admin or getattr(user, "can_toggle_food", False)),
         has_completed_tutorial=bool(getattr(user, "has_completed_tutorial", False)),
         role_label=user.role_label,
         created_at=_ensure_utc(user.created_at) if user.created_at is not None else None,
@@ -1064,6 +1074,7 @@ def officer_to_out(user: User) -> OfficerOut:
         is_admin=bool(user.is_admin),
         is_active=bool(user.is_active),
         can_view_finance=bool(user.is_admin or getattr(user, "can_view_finance", True)),
+        can_toggle_food=bool(user.is_admin or getattr(user, "can_toggle_food", False)),
         has_completed_tutorial=bool(getattr(user, "has_completed_tutorial", False)),
         role_label=user.role_label,
         created_at=_ensure_utc(user.created_at) if user.created_at is not None else None,
@@ -1100,6 +1111,7 @@ def delegate_to_out(delegate: Delegate) -> DelegateOut:
         registration_type=delegate.registration_type or "onsite",
         amount_paid=delegate.amount_paid,
         fee_note=delegate.fee_note,
+        include_food=bool(getattr(delegate, "include_food", True)),
         zone_id=delegate.zone_id,
         zone_name=delegate.zone.zone_name if delegate.zone else "",
         circuit_id=delegate.circuit_id,

@@ -51,6 +51,7 @@ export interface User {
   is_admin: boolean;
   is_active: boolean;
   can_view_finance?: boolean;
+  can_toggle_food?: boolean;
   has_completed_tutorial?: boolean;
   role_label?: string | null;
   created_at?: string | null;
@@ -68,6 +69,7 @@ export interface OfficerCreatePayload {
   is_admin?: boolean;
   is_active?: boolean;
   can_view_finance?: boolean;
+  can_toggle_food?: boolean;
 }
 
 export interface OfficerUpdatePayload {
@@ -77,6 +79,7 @@ export interface OfficerUpdatePayload {
   is_admin?: boolean;
   is_active?: boolean;
   can_view_finance?: boolean;
+  can_toggle_food?: boolean;
 }
 
 export interface OfficerPasswordResetPayload {
@@ -160,6 +163,7 @@ export interface Delegate {
   registration_type: RegistrationType;
   amount_paid: number | null;
   fee_note?: string | null;
+  include_food?: boolean;
   zone_id: number;
   zone_name: string;
   circuit_id: number;
@@ -183,6 +187,7 @@ export interface DelegateCreate {
   registration_type?: RegistrationType;
   amount_paid?: number | null;
   fee_note?: string | null;
+  include_food?: boolean;
   zone_id: number;
   circuit_id: number;
   church_id: number;
@@ -204,6 +209,7 @@ export interface DelegateBatchItem {
   registration_type?: RegistrationType;
   amount_paid?: number | null;
   fee_note?: string | null;
+  include_food?: boolean;
 }
 
 export interface DelegateBatchPayload {
@@ -291,7 +297,13 @@ export type DelegateSortKey = 'newest' | 'name' | 'age' | 'role' | 'church' | 'f
 
 export interface DelegateListResponse extends PaginatedResponse<Delegate> {
   /** Counts over every delegate matching the filters, not only the current page. */
-  summary?: { pastors: number; pk: number; no_fee: number };
+  summary?: {
+    pastors: number;
+    pk: number;
+    no_fee: number;
+    food_included?: number;
+    food_excluded?: number;
+  };
 }
 
 export interface ZoneSummaryItem {
@@ -317,6 +329,8 @@ export interface AnalyticsOverview {
   combined_total_delegates: number;
   onsite_delegates_count: number;
   prereg_approved_count: number;
+  food_included_count?: number;
+  food_excluded_count?: number;
   onsite_amount_total: number;
   prereg_approved_amount_total: number;
   prereg_pending_amount_total: number;

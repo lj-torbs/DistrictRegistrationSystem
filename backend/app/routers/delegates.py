@@ -59,6 +59,7 @@ def list_delegates(
     role: str | None = Query(default=None),
     is_pk: bool | None = Query(default=None),
     category: str | None = Query(default=None),
+    include_food: bool | None = Query(default=None),
     sort_by: str = Query(default="newest", pattern="^(newest|name|age|role|church|fee)$"),
     order: str = Query(default="", pattern="^(asc|desc)?$"),
     page: int = Query(default=1, ge=1),
@@ -91,6 +92,8 @@ def list_delegates(
         filters.append(func.lower(Delegate.role) == norm_role)
     if is_pk is not None:
         filters.append(Delegate.is_pk == is_pk)
+    if include_food is not None:
+        filters.append(Delegate.include_food == include_food)
     if category and category.strip():
         if category.strip() not in VALID_CATEGORIES:
             raise HTTPException(
@@ -154,6 +157,8 @@ def list_delegates(
         pastors=_count(func.lower(Delegate.role) == "pastor"),
         pk=_count(Delegate.is_pk.is_(True)),
         no_fee=_count(func.coalesce(Delegate.amount_paid, 0) == 0),
+        food_included=_count(Delegate.include_food.is_(True)),
+        food_excluded=_count(Delegate.include_food.is_(False)),
     )
 
     return DelegateListResponse(
@@ -271,6 +276,11 @@ def create_delegate(
     db: Session = Depends(get_db),
     _user: User = Depends(get_current_user),
 ) -> DelegateOut:
+    if not payload.include_food and not (_user.is_admin or getattr(_user, "can_toggle_food", False)):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only Registration Committee or Administrators can register delegates without food.",
+        )
     validate_org_hierarchy(db, payload.zone_id, payload.circuit_id, payload.church_id)
     assert_unique_delegate(
         db,
@@ -302,6 +312,7 @@ def create_delegate(
         registration_type=payload.registration_type,
         amount_paid=resolved_amount,
         fee_note=payload.fee_note,
+        include_food=bool(payload.include_food),
         zone_id=payload.zone_id,
         circuit_id=payload.circuit_id,
         church_id=payload.church_id,
@@ -327,6 +338,13 @@ def create_delegates_batch(
     db: Session = Depends(get_db),
     _user: User = Depends(get_current_user),
 ) -> DelegateBatchResponse:
+    if any(not item.include_food for item in payload.delegates) and not (
+        _user.is_admin or getattr(_user, "can_toggle_food", False)
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only Registration Committee or Administrators can register delegates without food.",
+        )
     validate_org_hierarchy(db, payload.zone_id, payload.circuit_id, payload.church_id)
 
     seen_in_batch: set[tuple[str, str, str]] = set()
@@ -375,6 +393,7 @@ def create_delegates_batch(
             registration_type=item.registration_type,
             amount_paid=resolved_amount,
             fee_note=item.fee_note,
+            include_food=bool(item.include_food),
             zone_id=payload.zone_id,
             circuit_id=payload.circuit_id,
             church_id=payload.church_id,
@@ -460,6 +479,17 @@ def update_delegate(
 ) -> DelegateOut:
     delegate = _load_delegate_or_404(db, delegate_id)
     data = payload.model_dump(exclude_unset=True)
+
+    if (
+        "include_food" in data
+        and data["include_food"] is not None
+        and bool(data["include_food"]) != bool(getattr(delegate, "include_food", True))
+        and not (_user.is_admin or getattr(_user, "can_toggle_food", False))
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only Registration Committee or Administrators can change the food option.",
+        )
 
     new_zone_id = data.get("zone_id", delegate.zone_id)
     new_circuit_id = data.get("circuit_id", delegate.circuit_id)

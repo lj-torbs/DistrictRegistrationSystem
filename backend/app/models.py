@@ -65,6 +65,7 @@ class User(Base):
     is_admin: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     can_view_finance: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    can_toggle_food: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     has_completed_tutorial: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     role_label: Mapped[str | None] = mapped_column(String(80), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
@@ -177,6 +178,7 @@ class Delegate(Base):
     registration_type: Mapped[str] = mapped_column(String(30), default="onsite", index=True, nullable=False)
     amount_paid: Mapped[float | None] = mapped_column(Float, nullable=True)
     fee_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    include_food: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
     zone_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("zones.id", ondelete="RESTRICT"), index=True, nullable=False

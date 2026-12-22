@@ -79,6 +79,7 @@ def run_schema_migrations(target_engine: Engine) -> None:
             ("is_admin", bool_false_col),
             ("is_active", bool_true_col),
             ("can_view_finance", bool_true_col),
+            ("can_toggle_food", bool_false_col),
             ("has_completed_tutorial", bool_true_col),
             ("role_label", "VARCHAR(80)"),
             ("updated_at", ts_now_default),
@@ -88,6 +89,7 @@ def run_schema_migrations(target_engine: Engine) -> None:
             ("amount_paid", float_type),
             ("fee_note", "TEXT"),
             ("category", "VARCHAR(30)"),
+            ("include_food", bool_true_col),
         ],
         "pre_registrations": [
             ("category", "VARCHAR(30)"),

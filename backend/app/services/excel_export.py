@@ -83,6 +83,7 @@ def build_delegates_workbook(
         "Registered At",
         "Fee Note",
         "Category",
+        "Food Included",
     ]
 
     ws.append(headers)
@@ -154,6 +155,7 @@ def build_delegates_workbook(
                 "reference_number": "",
                 "created_at": d.created_at.strftime("%Y-%m-%d %H:%M") if d.created_at else "",
                 "fee_note": d.fee_note or "",
+                "include_food": bool(getattr(d, "include_food", True)),
                 "counts_toward_total": True,
             }
         )
@@ -199,6 +201,7 @@ def build_delegates_workbook(
                 "reference_number": p.reference_number or "",
                 "created_at": p.created_at.strftime("%Y-%m-%d %H:%M") if p.created_at else "",
                 "fee_note": "",
+                "include_food": True,
                 "counts_toward_total": is_pending,
             }
         )
@@ -230,6 +233,7 @@ def build_delegates_workbook(
             rec["created_at"],
             rec["fee_note"],
             CATEGORY_RULES[rec["category"]].label if rec["category"] in CATEGORY_RULES else "",
+            "YES" if rec.get("include_food", True) else "NO",
         ]
         ws.append(row_values)
         ws.row_dimensions[idx].height = 20
