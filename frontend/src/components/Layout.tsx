@@ -125,7 +125,6 @@ export const Layout: React.FC = () => {
   const toggleTheme = () => {
     const root = document.documentElement;
     const next = !root.classList.contains('dark');
-    root.classList.add('theme-changing');
     root.classList.toggle('dark', next);
     try {
       localStorage.setItem('sidlak_theme', next ? 'dark' : 'light');
@@ -133,7 +132,6 @@ export const Layout: React.FC = () => {
       /* storage unavailable: theme still applies for this visit */
     }
     setDark(next);
-    window.setTimeout(() => root.classList.remove('theme-changing'), 400);
   };
   const [collapsed, setCollapsed] = useState<boolean>(() => {
     try {

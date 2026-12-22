@@ -224,14 +224,7 @@ a.fi-btn-secondary:active {
   transform: scale(0.97);
 }
 
-/* Theme switch cross-fades colours instead of snapping */
-html.theme-changing,
-html.theme-changing *,
-html.theme-changing *::before,
-html.theme-changing *::after {
-  transition: background-color 350ms var(--ease-out), border-color 350ms var(--ease-out),
-    color 350ms var(--ease-out), fill 350ms var(--ease-out) !important;
-}
+/* Theme switch happens instantly without animating every DOM node */
 
 /* ------------------------------------------------------------------ */
 /* Dark mode: palettes flip via CSS variables (tailwind.config.js);    */
