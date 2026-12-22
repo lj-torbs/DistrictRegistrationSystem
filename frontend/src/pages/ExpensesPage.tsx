@@ -914,7 +914,7 @@ export const ExpensesPage: React.FC = () => {
       {activeTab === 'vouchers' && (
       <div className="fi-card overflow-hidden">
         {/* Voucher Filters & Quick Hint */}
-        <div className="border-b border-stone-100 bg-[#fffdf7]/80 px-5 py-3.5">
+        <div className="border-b border-stone-100 bg-[#fffdf7]/80 px-5 py-3.5 dark:bg-[#1d1a16]/90">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
             <div className="relative sm:col-span-6">
               <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-stone-400" />

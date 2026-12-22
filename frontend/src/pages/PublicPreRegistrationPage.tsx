@@ -818,7 +818,7 @@ export const PublicPreRegistrationPage: React.FC = () => {
   );
 
   return (
-    <div className="min-h-screen bg-[#fcfaf5]">
+    <div className="min-h-screen bg-[#fcfaf5] dark:bg-[#13110e]">
       {/* Top Navbar */}
       <header className="sticky top-0 z-20 border-b border-stone-200/80 bg-white/95 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-5xl items-center justify-between px-4 sm:px-6">

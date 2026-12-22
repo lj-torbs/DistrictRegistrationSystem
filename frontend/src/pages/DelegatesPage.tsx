@@ -395,6 +395,11 @@ export const DelegatesPage: React.FC = () => {
     if (!editing) return;
     setEditError(null);
 
+    if (!editForm.zoneId || !editForm.circuitId || !editForm.churchId) {
+      setEditError('Please select a Zone, Circuit, and Church.');
+      return;
+    }
+
     const trimmedAmount = editForm.amount_paid.trim();
     if (
       trimmedAmount !== '' &&

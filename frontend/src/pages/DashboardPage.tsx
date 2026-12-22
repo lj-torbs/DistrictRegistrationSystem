@@ -272,7 +272,7 @@ export const DashboardPage: React.FC = () => {
           </div>
         </div>
         <dl
-          className={`grid grid-cols-2 gap-y-4 border-t border-amber-200/50 px-5 py-4 ${
+          className={`grid grid-cols-2 gap-x-4 gap-y-4 border-t border-amber-200/50 px-5 py-4 md:gap-x-0 ${
             canViewFinance ? "md:grid-cols-4" : "md:grid-cols-3"
           } md:divide-x md:divide-amber-200/60`}
         >

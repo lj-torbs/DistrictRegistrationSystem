@@ -82,7 +82,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       {children}
       <div
         aria-live="polite"
-        className="pointer-events-none fixed right-4 top-4 z-[100] flex w-full max-w-sm flex-col gap-2.5"
+        className="pointer-events-none fixed left-4 right-4 top-4 z-[100] flex max-w-sm flex-col gap-2.5 sm:left-auto sm:w-full"
       >
         {toasts.map((item) => {
           const st = styles[item.variant];

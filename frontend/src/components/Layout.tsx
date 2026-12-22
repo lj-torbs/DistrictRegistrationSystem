@@ -185,7 +185,7 @@ export const Layout: React.FC = () => {
     .toUpperCase();
 
   const renderSidebarContent = (isMobile = false) => (
-    <div className="flex h-full flex-col bg-gradient-to-b from-white via-[#fffdf6] to-[#fef6df]/65">
+    <div className="flex h-full flex-col bg-gradient-to-b from-white via-[#fffdf6] to-[#fef6df]/65 dark:from-[#1d1a16] dark:via-[#1b1814] dark:to-[#171410]">
       {/* Brand Header */}
       <div
         className={`flex h-16 shrink-0 items-center border-b border-amber-200/70 px-4 ${

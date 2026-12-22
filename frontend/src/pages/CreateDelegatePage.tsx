@@ -2275,6 +2275,11 @@ export const CreateDelegatePage: React.FC = () => {
                         setError('Please enter First Name, Last Name, and a valid Age (1-120).');
                         return;
                       }
+                      const problem = categoryAgeError(single.category, Number(single.age));
+                      if (problem) {
+                        setError(problem);
+                        return;
+                      }
                     } else {
                       if (duplicateKeys.size > 0) {
                         setError('Your batch contains duplicate delegate names. Please resolve highlighted rows.');
@@ -2288,6 +2293,16 @@ export const CreateDelegatePage: React.FC = () => {
                       const invalidIdx = nonEmpty.findIndex((d) => !isDraftValid(d));
                       if (invalidIdx !== -1) {
                         setError(`Delegate #${invalidIdx + 1} is missing required fields (First Name, Last Name, and valid Age).`);
+                        return;
+                      }
+                      const groupProblemIdx = nonEmpty.findIndex((d) =>
+                        Boolean(categoryAgeError(d.category, Number(d.age)))
+                      );
+                      if (groupProblemIdx !== -1) {
+                        const target = nonEmpty[groupProblemIdx];
+                        setError(
+                          `Delegate #${groupProblemIdx + 1}: ${categoryAgeError(target.category, Number(target.age))}`
+                        );
                         return;
                       }
                     }

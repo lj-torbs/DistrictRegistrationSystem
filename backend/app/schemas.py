@@ -572,6 +572,26 @@ class DelegateUpdate(BaseModel):
             return None
         return normalize_registration_type(v)
 
+    @model_validator(mode="after")
+    def reject_explicit_nulls(self) -> "DelegateUpdate":
+        non_nullable = (
+            "last_name",
+            "first_name",
+            "suffix",
+            "age",
+            "role",
+            "is_pk",
+            "registration_type",
+            "include_food",
+            "zone_id",
+            "circuit_id",
+            "church_id",
+        )
+        for field_name in non_nullable:
+            if field_name in self.model_fields_set and getattr(self, field_name) is None:
+                raise ValueError(f"{field_name} cannot be null.")
+        return self
+
 
 class DelegateOut(BaseModel):
     id: int
@@ -671,6 +691,12 @@ class PreRegistrationUpdate(DelegateUpdate):
         if v is None:
             return None
         return normalize_status(v)
+
+    @model_validator(mode="after")
+    def reject_explicit_null_status(self) -> "PreRegistrationUpdate":
+        if "status" in self.model_fields_set and self.status is None:
+            raise ValueError("status cannot be null.")
+        return self
 
 
 class PreRegistrationOut(BaseModel):

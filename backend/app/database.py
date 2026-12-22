@@ -75,6 +75,9 @@ def run_schema_migrations(target_engine: Engine) -> None:
     )
 
     migrations: dict[str, list[tuple[str, str]]] = {
+        "event_settings": [
+            ("church_contribution_fee", f"{float_type} NOT NULL DEFAULT 0"),
+        ],
         "users": [
             ("is_admin", bool_false_col),
             ("is_active", bool_true_col),
