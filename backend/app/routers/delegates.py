@@ -60,6 +60,7 @@ def list_delegates(
     is_pk: bool | None = Query(default=None),
     category: str | None = Query(default=None),
     include_food: bool | None = Query(default=None),
+    has_fee: bool | None = Query(default=None),
     sort_by: str = Query(default="newest", pattern="^(newest|name|age|role|church|fee)$"),
     order: str = Query(default="", pattern="^(asc|desc)?$"),
     page: int = Query(default=1, ge=1),
@@ -94,6 +95,9 @@ def list_delegates(
         filters.append(Delegate.is_pk == is_pk)
     if include_food is not None:
         filters.append(Delegate.include_food == include_food)
+    if has_fee is not None:
+        fee = func.coalesce(Delegate.amount_paid, 0)
+        filters.append(fee > 0 if has_fee else fee == 0)
     if category and category.strip():
         if category.strip() not in VALID_CATEGORIES:
             raise HTTPException(

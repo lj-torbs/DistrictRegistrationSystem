@@ -319,6 +319,7 @@ export const api = {
       is_pk?: boolean | string;
       category?: string;
       include_food?: boolean | string;
+      has_fee?: boolean | string;
       sort_by?: string;
       order?: string;
       page?: number;

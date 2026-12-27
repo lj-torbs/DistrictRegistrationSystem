@@ -112,6 +112,7 @@ export const DelegatesPage: React.FC = () => {
   const [isPk, setIsPk] = useState(searchParams.get('is_pk') || '');
   const [foodFilter, setFoodFilter] = useState(searchParams.get('include_food') || '');
   const [categoryFilter, setCategoryFilter] = useState(searchParams.get('category') || '');
+  const [feeFilter, setFeeFilter] = useState(searchParams.get('has_fee') || '');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
 
@@ -243,6 +244,7 @@ export const DelegatesPage: React.FC = () => {
         role: role || undefined,
         is_pk: isPk === '' ? undefined : isPk === 'true',
         include_food: foodFilter === '' ? undefined : foodFilter === 'true',
+        has_fee: feeFilter === '' ? undefined : feeFilter === 'true',
         category: categoryFilter || undefined,
         sort_by: sortBy,
         order: sortOrder,
@@ -257,7 +259,7 @@ export const DelegatesPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [debouncedSearch, zoneId, circuitId, churchId, role, isPk, foodFilter, categoryFilter, sortBy, sortOrder, page, pageSize, toast]);
+  }, [debouncedSearch, zoneId, circuitId, churchId, role, isPk, foodFilter, categoryFilter, feeFilter, sortBy, sortOrder, page, pageSize, toast]);
 
   useEffect(() => {
     fetchDelegates();
@@ -273,11 +275,12 @@ export const DelegatesPage: React.FC = () => {
     setIsPk('');
     setFoodFilter('');
     setCategoryFilter('');
+    setFeeFilter('');
     setPage(1);
     setSearchParams({});
   };
 
-  const hasFilters = Boolean(search || zoneId || circuitId || churchId || role || isPk || foodFilter || categoryFilter);
+  const hasFilters = Boolean(search || zoneId || circuitId || churchId || role || isPk || foodFilter || categoryFilter || feeFilter);
 
   // Selection helpers
   const allVisibleSelected =
@@ -502,6 +505,8 @@ export const DelegatesPage: React.FC = () => {
                 {' · '}
                 {summary.pk} PK
                 {' · '}
+                {total - summary.no_fee} with fee
+                {' · '}
                 {summary.no_fee} with no fee
                 {typeof summary.food_included === 'number' && (
                   <>
@@ -649,6 +654,32 @@ export const DelegatesPage: React.FC = () => {
                 aria-pressed={isPk === opt.value}
                 className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
                   isPk === opt.value
+                    ? 'bg-amber-100 text-amber-900 ring-1 ring-inset ring-amber-600/25'
+                    : 'bg-stone-100 text-stone-600 hover:bg-stone-200/70'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-medium text-stone-600">Fee</span>
+            {[
+              { value: '', label: 'All' },
+              { value: 'true', label: 'With fee' },
+              { value: 'false', label: 'No fee' },
+            ].map((opt) => (
+              <button
+                key={`fee-${opt.label}`}
+                type="button"
+                onClick={() => {
+                  setFeeFilter(opt.value);
+                  setPage(1);
+                }}
+                aria-pressed={feeFilter === opt.value}
+                className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                  feeFilter === opt.value
                     ? 'bg-amber-100 text-amber-900 ring-1 ring-inset ring-amber-600/25'
                     : 'bg-stone-100 text-stone-600 hover:bg-stone-200/70'
                 }`}

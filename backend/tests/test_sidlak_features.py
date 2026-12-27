@@ -1656,6 +1656,13 @@ class TestRegistrationCategories(SidlakApiTestCase):
         self.assertEqual(resp.status_code, 200, resp.text)
         self.assertEqual(resp.json()["amount_paid"], 720.0)
 
+    def test_delegate_list_filters_by_fee(self) -> None:
+        self._create_delegate(first_name="Paid", last_name="One", amount_paid=750.0)
+        self._create_delegate(first_name="Pas", last_name="Tor", role="pastor")
+        for flag, name in (("true", "Paid"), ("false", "Pas")):
+            resp = self.client.get(f"/api/delegates?has_fee={flag}", headers=self.admin_headers)
+            self.assertEqual([d["first_name"] for d in resp.json()["items"]], [name])
+
     def test_public_form_still_requires_age(self) -> None:
         resp = self.client.post(
             "/api/public/pre-registrations",
