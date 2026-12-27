@@ -1613,6 +1613,32 @@ class TestRegistrationCategories(SidlakApiTestCase):
             resp = self.client.get(url, headers=self.admin_headers)
             self.assertEqual(resp.status_code, 200, (url, resp.text))
 
+    def test_pending_pre_registrations_are_not_counted_as_collected(self) -> None:
+        self._create_delegate(first_name="Paid", last_name="Onsite", amount_paid=750.0)
+        resp = self.client.post(
+            "/api/public/pre-registrations",
+            data={
+                "first_name": "Wait", "last_name": "Ing", "age": "19", "role": "delegate",
+                "category": "youth", "reference_number": "R-9", "amount_paid": "720",
+                "zone_id": str(self.zone_id), "circuit_id": str(self.circuit_id),
+                "church_id": str(self.church_id),
+            },
+        )
+        self.assertEqual(resp.status_code, 201, resp.text)
+
+        overview = self.client.get("/api/analytics/overview", headers=self.admin_headers).json()
+        self.assertEqual(overview["prereg_pending_amount_total"], 720.0)
+        self.assertEqual(overview["grand_total_amount"], 750.0)
+        self.assertEqual(sum(z["total_amount"] for z in overview["zones"]), 750.0)
+
+        cash = self.client.get("/api/expenses/cash-flow", headers=self.admin_headers).json()
+        self.assertEqual(cash["total_cash_in"], 750.0)
+        self.assertEqual(cash["ending_cash_balance"], 750.0)
+
+        for url in ("/api/expenses/summary-pdf", "/api/delegates/export/xlsx"):
+            out = self.client.get(url, headers=self.admin_headers)
+            self.assertEqual(out.status_code, 200, (url, out.status_code))
+
     def test_public_form_still_requires_age(self) -> None:
         resp = self.client.post(
             "/api/public/pre-registrations",

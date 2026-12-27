@@ -213,7 +213,6 @@ def _build_cash_flow_and_report_context(db: Session) -> tuple[CashFlowSummaryOut
         eff_amount = float(amount_paid) if amount_paid is not None else pre_reg_fee
         prereg_pending_amount_total += eff_amount
         zone_prereg_pending[zone_id] += 1
-        zone_amount[zone_id] += eff_amount
 
         norm_role = (role or "").strip().lower()
         if norm_role == "pastor":
@@ -240,12 +239,11 @@ def _build_cash_flow_and_report_context(db: Session) -> tuple[CashFlowSummaryOut
     registration_amount_total = round(
         confirmed_registrations_total + prereg_pending_amount_total, 2
     )
+    # Pending pre-registrations are unverified, so they never count as cash in.
     total_cash_in = round(
-        registration_amount_total + church_contributions_total + other_funds_total, 2
-    )
-    confirmed_cash_in = round(
         confirmed_registrations_total + church_contributions_total + other_funds_total, 2
     )
+    confirmed_cash_in = total_cash_in
 
     vouchers = db.scalars(select(ExpenseVoucher).order_by(ExpenseVoucher.id.asc())).all()
     total_gross_released = round(sum(float(v.amount or 0.0) for v in vouchers), 2)

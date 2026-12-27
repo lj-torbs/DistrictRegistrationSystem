@@ -173,7 +173,6 @@ def build_delegates_workbook(
             prereg_pending_count += 1
             prereg_pending_amount += eff_amount
             zone_prereg_pending[z_name] += 1
-            zone_amount[z_name] += eff_amount
             if (p.role or "").strip().lower() == "pastor":
                 zone_pastors[z_name] += 1
 
@@ -282,7 +281,7 @@ def build_delegates_workbook(
         ),
         2,
     )
-    total_reg_amount = round(onsite_amount + prereg_approved_amount + prereg_pending_amount, 2)
+    total_reg_amount = round(onsite_amount + prereg_approved_amount, 2)
     grand_total_amount = round(total_reg_amount + church_contributions_total, 2)
 
     summary_start_row = len(combined_records) + 3
@@ -320,7 +319,7 @@ def build_delegates_workbook(
             True,
         ),
         (
-            f"PRE-REG PENDING AMOUNT (PHP {pre_reg_fee:,.0f}/head)",
+            f"PRE-REG PENDING, NOT COUNTED (PHP {pre_reg_fee:,.0f}/head)",
             round(prereg_pending_amount, 2),
             True,
         ),
@@ -330,7 +329,7 @@ def build_delegates_workbook(
             church_contributions_total,
             True,
         ),
-        ("GRAND TOTAL COLLECTED / EXPECTED (PHP)", grand_total_amount, True),
+        ("GRAND TOTAL COLLECTED (PHP)", grand_total_amount, True),
     ]
 
     for offset, (label, value, is_currency) in enumerate(summary_rows, start=1):

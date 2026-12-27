@@ -1383,7 +1383,7 @@ export const ExpensesPage: React.FC = () => {
                 </span>
               </div>
               <div className="flex items-center justify-between gap-2">
-                <span className="text-stone-600">Pending Pre-Registrations</span>
+                <span className="text-stone-600">Pending Pre-Reg (not counted)</span>
                 <span className="whitespace-nowrap shrink-0 font-semibold text-amber-800">
                   {formatCurrency(cashFlow.prereg_pending_amount_total)}
                 </span>
@@ -1465,25 +1465,13 @@ export const ExpensesPage: React.FC = () => {
             </div>
             <div className="mt-4 space-y-3 text-sm tabular-nums">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-medium text-stone-700">Total Ending Balance</span>
+                <span className="font-medium text-stone-700">Ending Balance</span>
                 <span
                   className={`whitespace-nowrap shrink-0 text-lg font-extrabold ${
                     isNegativeBalance ? 'text-rose-700' : 'text-emerald-800'
                   }`}
                 >
                   {formatCurrency(endingBalance)}
-                </span>
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-stone-600">Confirmed Cash Only Balance</span>
-                <span
-                  className={`whitespace-nowrap shrink-0 font-semibold ${
-                    cashFlow.confirmed_ending_cash_balance < 0
-                      ? 'text-rose-700'
-                      : 'text-stone-900'
-                  }`}
-                >
-                  {formatCurrency(cashFlow.confirmed_ending_cash_balance)}
                 </span>
               </div>
               <div className="flex items-center justify-between gap-2 border-t border-stone-200/70 pt-2.5">

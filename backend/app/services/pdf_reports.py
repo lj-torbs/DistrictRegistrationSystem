@@ -874,7 +874,6 @@ def generate_summary_pdf(report: SummaryReportData) -> bytes:
     # Section 3: Cash Flow Summary
     # -----------------------------------------------------------------------
     is_ending_negative = cf.ending_cash_balance < 0
-    is_confirmed_negative = cf.confirmed_ending_cash_balance < 0
 
     neg_bold_right = ParagraphStyle("NegBR", parent=cell_bold_right, textColor=ROSE_DARK)
     pos_bold_right = ParagraphStyle("PosBR", parent=cell_bold_right, textColor=EMERALD_DARK)
@@ -895,7 +894,7 @@ def generate_summary_pdf(report: SummaryReportData) -> bytes:
             Paragraph(_format_php(cf.prereg_approved_amount_total), cell_right),
         ],
         [
-            Paragraph("Pre-Registration Fees (Pending)", cell_left),
+            Paragraph("Pre-Registration Fees (Pending, not counted)", cell_left),
             Paragraph(_format_php(cf.prereg_pending_amount_total), cell_right),
         ],
         [
@@ -909,10 +908,6 @@ def generate_summary_pdf(report: SummaryReportData) -> bytes:
         [
             Paragraph("TOTAL CASH IN (Registrations + Churches + Other Funds)", cell_bold_left),
             Paragraph(_format_php(cf.total_cash_in), cell_bold_right),
-        ],
-        [
-            Paragraph("Confirmed Cash In (Excl. Pending Pre-Registrations)", cell_left),
-            Paragraph(_format_php(cf.confirmed_cash_in), cell_right),
         ],
         [
             Paragraph(f"Total Gross Expenses Released ({cf.vouchers_count} voucher(s))", cell_left),
@@ -937,28 +932,16 @@ def generate_summary_pdf(report: SummaryReportData) -> bytes:
                 neg_bold_right if is_ending_negative else pos_bold_right,
             ),
         ],
-        [
-            Paragraph(
-                "Confirmed Ending Cash Balance (Confirmed Cash In - Total Net Expenses)"
-                + (" [DEFICIT]" if is_confirmed_negative else ""),
-                neg_bold_left if is_confirmed_negative else cell_bold_left,
-            ),
-            Paragraph(
-                _format_php(cf.confirmed_ending_cash_balance),
-                neg_bold_right if is_confirmed_negative else cell_bold_right,
-            ),
-        ],
     ]
     cf_table = Table(cf_rows, colWidths=[usable_w * 0.68, usable_w * 0.32], repeatRows=1)
     cf_table.setStyle(
         TableStyle(
             [
                 ("BACKGROUND", (0, 0), (-1, 0), BRONZE_DARK),
-                ("ROWBACKGROUNDS", (0, 1), (-1, -3), [WHITE, IVORY_TINT]),
+                ("ROWBACKGROUNDS", (0, 1), (-1, -2), [WHITE, IVORY_TINT]),
                 ("BACKGROUND", (0, 6), (-1, 6), SUNBEAM_LIGHT),
-                ("BACKGROUND", (0, 10), (-1, 10), SUNBEAM_LIGHT),
-                ("BACKGROUND", (0, 11), (-1, 11), ROSE_BG if is_ending_negative else EMERALD_BG),
-                ("BACKGROUND", (0, 12), (-1, 12), ROSE_BG if is_confirmed_negative else IVORY_TINT),
+                ("BACKGROUND", (0, 9), (-1, 9), SUNBEAM_LIGHT),
+                ("BACKGROUND", (0, 10), (-1, 10), ROSE_BG if is_ending_negative else EMERALD_BG),
                 ("GRID", (0, 0), (-1, -1), 0.5, BORDER_GOLD),
                 ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
                 ("TOPPADDING", (0, 0), (-1, -1), 4),

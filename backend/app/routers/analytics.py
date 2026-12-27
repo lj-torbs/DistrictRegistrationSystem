@@ -142,7 +142,6 @@ def get_analytics_overview(
         eff_amount = float(amount_paid) if amount_paid is not None else pre_reg_fee
         prereg_pending_amount_total += eff_amount
         zone_prereg_pending[zone_id] += 1
-        zone_amount[zone_id] += eff_amount
 
         if (role or "").strip().lower() == "pastor":
             pending_pastors += 1
@@ -204,8 +203,9 @@ def get_analytics_overview(
     prereg_pending_amount_total = round(prereg_pending_amount_total, 2)
     confirmed_amount_total = round(onsite_amount_total + prereg_approved_amount_total, 2)
     registration_amount_total = round(confirmed_amount_total + prereg_pending_amount_total, 2)
+    # Pending pre-registrations are unverified, so they never count as collected.
     grand_total_amount = round(
-        registration_amount_total + church_contributions_total + other_funds_total, 2
+        confirmed_amount_total + church_contributions_total + other_funds_total, 2
     )
 
     if not can_view_finance:
