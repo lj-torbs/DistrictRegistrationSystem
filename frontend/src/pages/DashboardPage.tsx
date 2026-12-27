@@ -272,11 +272,11 @@ export const DashboardPage: React.FC = () => {
           </div>
         </div>
         <dl
-          className={`grid grid-cols-2 gap-x-4 gap-y-4 border-t border-amber-200/50 px-5 py-4 md:gap-x-0 ${
-            canViewFinance ? "md:grid-cols-4" : "md:grid-cols-3"
-          } md:divide-x md:divide-amber-200/60`}
+          className={`grid grid-cols-2 gap-x-4 gap-y-4 border-t border-amber-200/50 px-5 py-4 lg:gap-x-0 ${
+            canViewFinance ? "lg:grid-cols-4" : "lg:grid-cols-3"
+          } lg:divide-x lg:divide-amber-200/60`}
         >
-          <div className="md:px-5 md:first:pl-0 md:last:pr-0">
+          <div className="lg:px-5 lg:first:pl-0 lg:last:pr-0">
             <dt className="text-xs text-stone-600">
               Delegates, incl. pre-registration
             </dt>
@@ -313,7 +313,7 @@ export const DashboardPage: React.FC = () => {
             </dd>
           </div>
           {canViewFinance && (
-            <div className="md:px-5 md:last:pr-0">
+            <div className="lg:px-5 lg:last:pr-0">
               <dt className="text-xs text-stone-600">Total collected</dt>
               <dd className="font-display text-3xl font-bold tabular-nums text-amber-950">
                 {formatCurrency(o?.grand_total_amount ?? 0)}
@@ -323,7 +323,7 @@ export const DashboardPage: React.FC = () => {
               </dd>
             </div>
           )}
-          <div className="md:px-5 md:last:pr-0">
+          <div className="lg:px-5 lg:last:pr-0">
             <dt className="text-xs text-stone-600">Awaiting approval</dt>
             <dd className="font-display text-3xl font-bold tabular-nums text-amber-950">
               {pendingPre}
@@ -334,7 +334,7 @@ export const DashboardPage: React.FC = () => {
                 : "Pending verification"}
             </dd>
           </div>
-          <div className="md:px-5 md:last:pr-0">
+          <div className="lg:px-5 lg:last:pr-0">
             <dt className="text-xs text-stone-600">Churches paid</dt>
             <dd className="font-display text-3xl font-bold tabular-nums text-amber-950">
               {churchesPaid}
