@@ -578,7 +578,6 @@ class DelegateUpdate(BaseModel):
             "last_name",
             "first_name",
             "suffix",
-            "age",
             "role",
             "is_pk",
             "registration_type",

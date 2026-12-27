@@ -13,6 +13,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { isFeeExempt } from '../utils/fees';
 import { api, ApiError } from '../api/client';
 import { enqueueOfflineSubmission, isOfflineOrNetworkError } from '../utils/offlineSync';
 import type { DelegateRole, EventSettings, PreRegistration } from '../types';
@@ -220,7 +221,13 @@ export const PublicPreRegistrationPage: React.FC = () => {
   const eventName = eventSettings?.event_name || 'SIDLAK 2026';
 
   const delegateCount = regMode === 'group' ? groupDelegates.length : 1;
-  const expectedGroupTotal = preRegFee * delegateCount;
+  const payingCount =
+    regMode === 'group'
+      ? groupDelegates.filter((d) => !isFeeExempt(d.role)).length
+      : isFeeExempt(role)
+        ? 0
+        : 1;
+  const expectedGroupTotal = preRegFee * payingCount;
 
   // Keep default Amount Paid synced with mode/count unless manually edited
   useEffect(() => {
@@ -794,7 +801,7 @@ export const PublicPreRegistrationPage: React.FC = () => {
           <div className="flex justify-between text-xs text-stone-500">
             <span>
               {regMode === 'group'
-                ? `${delegateCount} × ${formatCurrency(preRegFee)}`
+                ? `${payingCount} × ${formatCurrency(preRegFee)}`
                 : `Pre-reg rate (On-site: ${formatCurrency(onsiteFee)})`}
             </span>
             <span className="tabular-nums">{formatCurrency(expectedGroupTotal)}</span>

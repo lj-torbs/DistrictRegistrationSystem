@@ -10,6 +10,8 @@ from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from app.config import DATABASE_URL, UPLOAD_DIR
 
+from app.fees import FEE_EXEMPT_ROLES
+
 logger = logging.getLogger(__name__)
 
 
@@ -139,6 +141,17 @@ def run_schema_migrations(target_engine: Engine) -> None:
                 ):
                     conn.execute(text(f"ALTER TABLE {table_name} ALTER COLUMN age DROP NOT NULL"))
                     logger.info("Schema migration: %s.age is now optional", table_name)
+
+        # Pastors and working committee pay no registration fee.
+        roles = ", ".join(f"'{r}'" for r in FEE_EXEMPT_ROLES)
+        for table_name in ("delegates", "pre_registrations"):
+            if table_name in existing_tables:
+                conn.execute(
+                    text(
+                        f"UPDATE {table_name} SET amount_paid = 0 WHERE LOWER(TRIM(role)) IN ({roles}) "
+                        "AND (amount_paid IS NULL OR amount_paid <> 0)"
+                    )
+                )
 
 
 def get_db() -> Generator[Session, None, None]:

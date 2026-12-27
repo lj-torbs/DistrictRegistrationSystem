@@ -902,7 +902,7 @@ class TestR3AndR4ExpensesVouchersCashFlowAndPDFs(SidlakApiTestCase):
         self.assertEqual(del_v2_resp.status_code, 204, del_v2_resp.text)
 
         # 7. Add church contribution (700) + inspect Cash Flow with positive and negative balance
-        # Registrations: wc1 (750) + wc2 (750) + regular_del (750) = 2250.0; church = 700.0 -> Total Cash In = 2950.0
+        # Working Committee pay nothing: regular_del (750) + church 700.0 -> Total Cash In = 1450.0
         contrib_resp = self.client.patch(
             f"/api/churches/{self.church_id}/contribution",
             json={
@@ -917,13 +917,13 @@ class TestR3AndR4ExpensesVouchersCashFlowAndPDFs(SidlakApiTestCase):
         cf_pos_resp = self.client.get("/api/expenses/cash-flow", headers=self.officer_headers)
         self.assertEqual(cf_pos_resp.status_code, 200, cf_pos_resp.text)
         cf_pos = cf_pos_resp.json()
-        self.assertEqual(cf_pos["registration_amount_total"], 2250.0)
+        self.assertEqual(cf_pos["registration_amount_total"], 750.0)
         self.assertEqual(cf_pos["church_contributions_total"], 700.0)
-        self.assertEqual(cf_pos["total_cash_in"], 2950.0)
+        self.assertEqual(cf_pos["total_cash_in"], 1450.0)
         self.assertEqual(cf_pos["total_net_expenses"], 1250.0)
-        self.assertEqual(cf_pos["ending_cash_balance"], 1700.0)
+        self.assertEqual(cf_pos["ending_cash_balance"], 200.0)
 
-        # Create Voucher #3 causing Total Net Expenses (1250 + 3000 = 4250) > Total Cash In (2950) -> Ending = -1300.0
+        # Create Voucher #3 causing Total Net Expenses (1250 + 3000 = 4250) > Total Cash In (1450) -> Ending = -2800.0
         v3_resp = self.client.post(
             "/api/expenses/vouchers",
             json={
@@ -943,9 +943,9 @@ class TestR3AndR4ExpensesVouchersCashFlowAndPDFs(SidlakApiTestCase):
         cf_neg_resp = self.client.get("/api/expenses/cash-flow", headers=self.officer_headers)
         self.assertEqual(cf_neg_resp.status_code, 200, cf_neg_resp.text)
         cf_neg = cf_neg_resp.json()
-        self.assertEqual(cf_neg["total_cash_in"], 2950.0)
+        self.assertEqual(cf_neg["total_cash_in"], 1450.0)
         self.assertEqual(cf_neg["total_net_expenses"], 4250.0)
-        self.assertEqual(cf_neg["ending_cash_balance"], -1300.0)
+        self.assertEqual(cf_neg["ending_cash_balance"], -2800.0)
         self.assertLess(cf_neg["ending_cash_balance"], 0)
 
         # 8. R4 Printable A5 Landscape Voucher PDF
@@ -992,7 +992,7 @@ class TestR3AndR4ExpensesVouchersCashFlowAndPDFs(SidlakApiTestCase):
         self.assertIn("ALLIANCE YOUTH OF THE PHILIPPINES", sum_text)
         self.assertIn("NORTHEASTERN MINDANAO DISTRICT", sum_text)
         self.assertIn("SIDLAK 2026", sum_text)
-        self.assertIn("-PHP 1,300.00", sum_text)
+        self.assertIn("-PHP 2,800.00", sum_text)
 
 
 class TestOfficerManagementAndRBAC(SidlakApiTestCase):
@@ -1468,7 +1468,7 @@ class TestDelegateListSortAndSummary(SidlakApiTestCase):
         data = resp.json()
         self.assertEqual([d["age"] for d in data["items"]], [12, 25])
         self.assertEqual(data["total"], 3)
-        self.assertEqual(data["summary"], {"pastors": 1, "pk": 0, "no_fee": 1})
+        self.assertEqual(data["summary"], {"pastors": 1, "pk": 0, "no_fee": 2, "food_included": 3, "food_excluded": 0})
 
         by_name = self.client.get("/api/delegates?sort_by=name", headers=self.officer_headers).json()
         self.assertEqual([d["last_name"] for d in by_name["items"]], ["Alpha", "Mike", "Zulu"])
@@ -1638,6 +1638,23 @@ class TestRegistrationCategories(SidlakApiTestCase):
         for url in ("/api/expenses/summary-pdf", "/api/delegates/export/xlsx"):
             out = self.client.get(url, headers=self.admin_headers)
             self.assertEqual(out.status_code, 200, (url, out.status_code))
+
+    def test_pastors_and_working_committee_pay_nothing(self) -> None:
+        self._create_delegate(first_name="Pas", last_name="Tor", role="pastor", amount_paid=750.0)
+        self._create_delegate(first_name="Com", last_name="Mittee", role="working committee")
+        self._create_delegate(first_name="Paid", last_name="Onsite", amount_paid=750.0)
+        overview = self.client.get("/api/analytics/overview", headers=self.admin_headers).json()
+        self.assertEqual(overview["grand_total_amount"], 750.0)
+
+    def test_delegate_without_age_can_still_be_edited(self) -> None:
+        created = self._create_delegate(first_name="No", last_name="Age", age=None)
+        resp = self.client.put(
+            f"/api/delegates/{created['id']}",
+            json={"age": None, "amount_paid": 720.0},
+            headers=self.admin_headers,
+        )
+        self.assertEqual(resp.status_code, 200, resp.text)
+        self.assertEqual(resp.json()["amount_paid"], 720.0)
 
     def test_public_form_still_requires_age(self) -> None:
         resp = self.client.post(

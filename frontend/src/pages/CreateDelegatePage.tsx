@@ -21,6 +21,7 @@ import {
   UserPlus,
   Users,
 } from 'lucide-react';
+import { isFeeExempt } from '../utils/fees';
 import { api, ApiError } from '../api/client';
 import { enqueueOfflineSubmission, isOfflineOrNetworkError } from '../utils/offlineSync';
 import type { DelegateRole, EventSettings, RegistrationType } from '../types';
@@ -229,8 +230,8 @@ export const CreateDelegatePage: React.FC = () => {
   const preRegFee = eventSettings?.pre_reg_fee ?? 720;
 
   const getStandardFee = useCallback(
-    (regType: RegistrationType) =>
-      regType === 'pre_registration' ? preRegFee : onsiteFee,
+    (regType: RegistrationType, role: string) =>
+      isFeeExempt(role) ? 0 : regType === 'pre_registration' ? preRegFee : onsiteFee,
     [onsiteFee, preRegFee]
   );
 
@@ -264,6 +265,22 @@ export const CreateDelegatePage: React.FC = () => {
       )
     );
   }, [eventSettings]);
+
+  // Keep the fee in step with the role: exempt roles are always 0.
+  useEffect(() => {
+    const sync = <T extends { role: string; registration_type: RegistrationType; amount_paid: string; feeDirty?: boolean }>(d: T): T => {
+      const std = String(getStandardFee(d.registration_type, d.role));
+      if (isFeeExempt(d.role)) {
+        return d.amount_paid === '0' ? d : { ...d, amount_paid: '0', feeDirty: false };
+      }
+      return d.feeDirty || d.amount_paid === std ? d : { ...d, amount_paid: std };
+    };
+    setSingle((prev) => sync(prev));
+    setGroup((prev) => {
+      const next = prev.map(sync);
+      return next.some((d, i) => d !== prev[i]) ? next : prev;
+    });
+  }, [single, group, getStandardFee]);
 
   const orgReady = Boolean(org.zoneId && org.circuitId && org.churchId);
 
@@ -412,7 +429,7 @@ export const CreateDelegatePage: React.FC = () => {
   }, [group, duplicateKeys]);
 
   const singleValid = isDraftValid(single);
-  const singleStandardFee = getStandardFee(single.registration_type);
+  const singleStandardFee = getStandardFee(single.registration_type, single.role);
   const singleEstimatedAmount = useMemo(() => {
     const parsed =
       single.amount_paid.trim() !== ''
@@ -425,7 +442,7 @@ export const CreateDelegatePage: React.FC = () => {
     const nonEmpty = group.filter((d) => !isDraftEmpty(d));
     const targetRows = nonEmpty.length > 0 ? nonEmpty : group;
     return targetRows.reduce((sum, d) => {
-      const standardFee = getStandardFee(d.registration_type);
+      const standardFee = getStandardFee(d.registration_type, d.role);
       const parsed =
         d.amount_paid.trim() !== '' ? Number(d.amount_paid) : standardFee;
       return sum + (Number.isNaN(parsed) || parsed < 0 ? standardFee : parsed);
@@ -506,7 +523,7 @@ export const CreateDelegatePage: React.FC = () => {
       persistLastOrg();
 
       if (mode === 'individual') {
-        const standardFee = getStandardFee(single.registration_type);
+        const standardFee = getStandardFee(single.registration_type, single.role);
         const resolvedAmount =
           single.amount_paid.trim() !== ''
             ? Number(single.amount_paid)
@@ -567,7 +584,7 @@ export const CreateDelegatePage: React.FC = () => {
           circuit_id: Number(org.circuitId),
           church_id: Number(org.churchId),
           delegates: activeRows.map((d) => {
-            const standardFee = getStandardFee(d.registration_type);
+            const standardFee = getStandardFee(d.registration_type, d.role);
             const resolvedAmount =
               d.amount_paid.trim() !== '' ? Number(d.amount_paid) : standardFee;
             return {
@@ -604,7 +621,7 @@ export const CreateDelegatePage: React.FC = () => {
       if (isOfflineOrNetworkError(err)) {
         try {
           if (mode === 'individual') {
-            const standardFee = getStandardFee(single.registration_type);
+            const standardFee = getStandardFee(single.registration_type, single.role);
             const resolvedAmount =
               single.amount_paid.trim() !== '' ? Number(single.amount_paid) : standardFee;
             const payload = {
@@ -660,7 +677,7 @@ export const CreateDelegatePage: React.FC = () => {
               circuit_id: Number(org.circuitId),
               church_id: Number(org.churchId),
               delegates: activeRows.map((d) => {
-                const standardFee = getStandardFee(d.registration_type);
+                const standardFee = getStandardFee(d.registration_type, d.role);
                 const resolvedAmount =
                   d.amount_paid.trim() !== '' ? Number(d.amount_paid) : standardFee;
                 return {
@@ -1550,7 +1567,7 @@ export const CreateDelegatePage: React.FC = () => {
                                 value={item.registration_type}
                                 onChange={(val) => {
                                   const nextType = val as RegistrationType;
-                                  const nextStd = getStandardFee(nextType);
+                                  const nextStd = getStandardFee(nextType, item.role);
                                   updateGroupItem(item.key, {
                                     registration_type: nextType,
                                     amount_paid: item.feeDirty
@@ -1572,24 +1589,24 @@ export const CreateDelegatePage: React.FC = () => {
                                 </label>
                                 {item.amount_paid.trim() !== '' &&
                                 Number(item.amount_paid) !==
-                                  getStandardFee(item.registration_type) ? (
+                                  getStandardFee(item.registration_type, item.role) ? (
                                   <button
                                     type="button"
                                     onClick={() =>
                                       updateGroupItem(item.key, {
                                         amount_paid: String(
-                                          getStandardFee(item.registration_type)
+                                          getStandardFee(item.registration_type, item.role)
                                         ),
                                         feeDirty: false,
                                       })
                                     }
                                     className="text-[11px] font-semibold text-amber-700 hover:text-amber-900"
                                   >
-                                    Reset ({formatCurrency(getStandardFee(item.registration_type))})
+                                    Reset ({formatCurrency(getStandardFee(item.registration_type, item.role))})
                                   </button>
                                 ) : (
                                   <span className="text-[11px] text-stone-400">
-                                    Std: {formatCurrency(getStandardFee(item.registration_type))}
+                                    Std: {formatCurrency(getStandardFee(item.registration_type, item.role))}
                                   </span>
                                 )}
                               </div>
@@ -1601,7 +1618,7 @@ export const CreateDelegatePage: React.FC = () => {
                                   type="number"
                                   step="0.01"
                                   min={0}
-                                  placeholder={String(getStandardFee(item.registration_type))}
+                                  placeholder={String(getStandardFee(item.registration_type, item.role))}
                                   className="fi-input pl-7 tabular-nums"
                                   value={item.amount_paid}
                                   onChange={(e) =>
@@ -1817,7 +1834,7 @@ export const CreateDelegatePage: React.FC = () => {
                                 type="number"
                                 step="0.01"
                                 min={0}
-                                placeholder={String(getStandardFee(item.registration_type))}
+                                placeholder={String(getStandardFee(item.registration_type, item.role))}
                                 className="fi-input py-1.5 text-xs tabular-nums"
                                 value={item.amount_paid}
                                 onChange={(e) =>
@@ -1955,7 +1972,7 @@ export const CreateDelegatePage: React.FC = () => {
                       value={single.registration_type}
                       onChange={(val) => {
                         const nextType = val as RegistrationType;
-                        const nextStd = getStandardFee(nextType);
+                        const nextStd = getStandardFee(nextType, single.role);
                         setSingle((p) => ({
                           ...p,
                           registration_type: nextType,
@@ -2133,7 +2150,7 @@ export const CreateDelegatePage: React.FC = () => {
                       const amt =
                         d.amount_paid.trim() !== ''
                           ? Number(d.amount_paid)
-                          : getStandardFee(d.registration_type);
+                          : getStandardFee(d.registration_type, d.role);
                       return (
                         <tr key={d.key}>
                           <td className="px-4 py-2.5 text-xs text-stone-400">{idx + 1}</td>

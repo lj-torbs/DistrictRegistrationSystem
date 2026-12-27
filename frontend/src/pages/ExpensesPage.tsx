@@ -15,6 +15,7 @@ import {
   RefreshCw,
   RotateCcw,
   Search,
+  Trash2,
   UserCheck,
   Wallet,
   X,
@@ -35,6 +36,7 @@ import { CustomSelect } from '../components/ui/CustomSelect';
 import { EmptyState } from '../components/ui/EmptyState';
 import { Spinner } from '../components/ui/Spinner';
 import { Modal } from '../components/ui/Modal';
+import { ConfirmModal } from '../components/ui/ConfirmModal';
 import { useToast } from '../context/ToastContext';
 import { downloadBlob, formatCurrency, formatDate } from '../utils/format';
 
@@ -82,6 +84,8 @@ function toDateInputValue(iso?: string | null): string {
 
 export const ExpensesPage: React.FC = () => {
   const toast = useToast();
+  const [voucherToDelete, setVoucherToDelete] = useState<ExpenseVoucher | null>(null);
+  const [deletingVoucher, setDeletingVoucher] = useState(false);
 
   // Data state
   const [cashFlow, setCashFlow] = useState<CashFlowSummary | null>(null);
@@ -232,6 +236,24 @@ export const ExpensesPage: React.FC = () => {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [categoryFilter, debouncedSearch]);
+
+  const handleDeleteVoucher = async () => {
+    if (!voucherToDelete) return;
+    setDeletingVoucher(true);
+    try {
+      await api.expenses.deleteVoucher(voucherToDelete.id);
+      toast.success('Expense voucher deleted', voucherToDelete.voucher_number);
+      setVoucherToDelete(null);
+      await refreshAll();
+    } catch (err) {
+      toast.error(
+        'Failed to delete voucher',
+        err instanceof ApiError ? err.message : 'Please try again.'
+      );
+    } finally {
+      setDeletingVoucher(false);
+    }
+  };
 
   // PDF handlers
   const handleDownloadSummaryPdf = async () => {
@@ -1118,6 +1140,15 @@ export const ExpensesPage: React.FC = () => {
                           title="Edit voucher"
                         >
                           <Pencil className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setVoucherToDelete(v)}
+                          className="rounded-lg p-1.5 text-stone-400 transition hover:bg-rose-50 hover:text-rose-600"
+                          title="Delete voucher"
+                          aria-label={`Delete voucher ${v.voucher_number}`}
+                        >
+                          <Trash2 className="h-4 w-4" />
                         </button>
                       </div>
                     </td>
@@ -2158,6 +2189,20 @@ export const ExpensesPage: React.FC = () => {
           </div>
         </form>
       </Modal>
+
+      <ConfirmModal
+        open={voucherToDelete !== null}
+        onClose={() => setVoucherToDelete(null)}
+        onConfirm={handleDeleteVoucher}
+        title="Delete voucher"
+        message={
+          voucherToDelete
+            ? `Delete ${voucherToDelete.voucher_number} (${formatCurrency(voucherToDelete.net_amount)}, ${voucherToDelete.received_by})? This cannot be undone.`
+            : ''
+        }
+        confirmLabel="Delete"
+        loading={deletingVoucher}
+      />
     </div>
   );
 };

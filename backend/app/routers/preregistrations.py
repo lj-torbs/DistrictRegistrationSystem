@@ -12,6 +12,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
+from app.fees import is_fee_exempt
 from app.auth import get_current_user
 from app.config import (
     ALLOWED_UPLOAD_EXTENSIONS,
@@ -389,20 +390,23 @@ async def public_create_pre_registration_batch(
     saved_filename = await _save_proof_upload(proof_of_payment)
     event_settings = get_or_create_event_settings(db)
 
-    count = len(validated_rows)
+    # Pastors and working committee pay nothing, so the group total is split among the rest.
+    paying = [i for i, row in enumerate(validated_rows) if not is_fee_exempt(row["role"])]
     total_amount = (
         parsed_total_amount
         if parsed_total_amount is not None
-        else float(event_settings.pre_reg_fee) * count
+        else float(event_settings.pre_reg_fee) * len(paying)
     )
-    per_head = round(total_amount / count, 2)
-    remainder = round(total_amount - per_head * count, 2)
+    per_head = round(total_amount / len(paying), 2) if paying else 0.0
+    remainder = round(total_amount - per_head * len(paying), 2) if paying else 0.0
     clean_contact = normalize_optional_str(contact_number)
     now = utcnow()
 
     created_ids: list[int] = []
     for i, row in enumerate(validated_rows):
-        row_amount = round(per_head + (remainder if i == 0 else 0.0), 2)
+        row_amount = (
+            round(per_head + (remainder if i == paying[0] else 0.0), 2) if i in paying else 0.0
+        )
         prereg = PreRegistration(
             first_name=row["first_name"],
             last_name=row["last_name"],

@@ -15,6 +15,7 @@ import {
   UserPlus,
   Users,
 } from 'lucide-react';
+import { isFeeExempt } from '../utils/fees';
 import { api, ApiError } from '../api/client';
 import type {
   Church,
@@ -210,8 +211,8 @@ export const DelegatesPage: React.FC = () => {
 
   const onsiteFee = eventSettings?.onsite_fee ?? 750;
   const preRegFee = eventSettings?.pre_reg_fee ?? 720;
-  const getStandardFee = (regType: RegistrationType) =>
-    regType === 'pre_registration' ? preRegFee : onsiteFee;
+  const getStandardFee = (regType: RegistrationType, role: string) =>
+    isFeeExempt(role) ? 0 : regType === 'pre_registration' ? preRegFee : onsiteFee;
 
   useEffect(() => {
     api.circuits
@@ -355,7 +356,7 @@ export const DelegatesPage: React.FC = () => {
     setEditing(d);
     setEditError(null);
     const regType: RegistrationType = d.registration_type || 'onsite';
-    const stdFee = getStandardFee(regType);
+    const stdFee = getStandardFee(regType, d.role);
     const hasCustomAmount =
       d.amount_paid !== null &&
       d.amount_paid !== undefined &&
@@ -1186,7 +1187,15 @@ export const DelegatesPage: React.FC = () => {
                   <CustomSelect
                     value={editForm.role}
                     onChange={(val) =>
-                      setEditForm((p) => ({ ...p, role: val as DelegateRole }))
+                      {
+                      const nextRole = val as DelegateRole;
+                      const std = String(getStandardFee(editForm.registration_type, nextRole));
+                      setEditForm((p) => ({
+                        ...p,
+                        role: nextRole,
+                        amount_paid: isFeeExempt(nextRole) || !editFeeDirty ? std : p.amount_paid,
+                      }));
+                    }
                     }
                     options={DELEGATE_ROLES.map((r) => ({
                       value: r.value,
@@ -1217,7 +1226,7 @@ export const DelegatesPage: React.FC = () => {
                     value={editForm.registration_type}
                     onChange={(val) => {
                       const nextType = val as RegistrationType;
-                      const nextStd = getStandardFee(nextType);
+                      const nextStd = getStandardFee(nextType, editForm.role);
                       setEditForm((p) => ({
                         ...p,
                         registration_type: nextType,
@@ -1240,17 +1249,17 @@ export const DelegatesPage: React.FC = () => {
                       Amount Paid (PHP)
                     </label>
                     {Number(editForm.amount_paid || 0) !==
-                      getStandardFee(editForm.registration_type) && (
+                      getStandardFee(editForm.registration_type, editForm.role) && (
                       <button
                         type="button"
                         onClick={() => {
-                          const std = getStandardFee(editForm.registration_type);
+                          const std = getStandardFee(editForm.registration_type, editForm.role);
                           setEditForm((p) => ({ ...p, amount_paid: String(std) }));
                           setEditFeeDirty(false);
                         }}
                         className="whitespace-nowrap text-xs font-semibold text-amber-700 hover:text-amber-900"
                       >
-                        Reset ({formatCurrency(getStandardFee(editForm.registration_type))})
+                        Reset ({formatCurrency(getStandardFee(editForm.registration_type, editForm.role))})
                       </button>
                     )}
                   </div>
@@ -1263,7 +1272,7 @@ export const DelegatesPage: React.FC = () => {
                       step="0.01"
                       min={0}
                       className="fi-input pl-7 tabular-nums"
-                      placeholder={String(getStandardFee(editForm.registration_type))}
+                      placeholder={String(getStandardFee(editForm.registration_type, editForm.role))}
                       value={editForm.amount_paid}
                       onChange={(e) => {
                         setEditForm((p) => ({ ...p, amount_paid: e.target.value }));

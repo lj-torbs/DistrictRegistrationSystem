@@ -8,6 +8,7 @@ from sqlalchemy import (
     Float,
     ForeignKey,
     Integer,
+    event,
     String,
     Text,
     UniqueConstraint,
@@ -15,6 +16,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
+from app.fees import is_fee_exempt
 
 
 def utcnow() -> datetime:
@@ -344,3 +346,14 @@ class FundEntry(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
     )
+
+
+def _waive_exempt_fee(_mapper, _connection, target) -> None:
+    if is_fee_exempt(target.role):
+        target.amount_paid = 0.0
+
+
+# One place for every write path: forms, public submissions, CSV import and approval.
+for _model in (Delegate, PreRegistration):
+    event.listen(_model, "before_insert", _waive_exempt_fee)
+    event.listen(_model, "before_update", _waive_exempt_fee)
