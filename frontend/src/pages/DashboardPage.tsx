@@ -288,21 +288,6 @@ export const DashboardPage: React.FC = () => {
             <dd className="text-xs text-stone-600">
               {confirmed} confirmed · {pastors} pastors · {o?.total_pk ?? 0} PK
             </dd>
-            {o?.no_fee_count !== undefined && (
-              <dd className="mt-2 flex gap-5">
-                {[
-                  { label: "With fee", value: confirmed - o.no_fee_count, to: "/delegates?has_fee=true" },
-                  { label: "No fee", value: o.no_fee_count, to: "/delegates?has_fee=false" },
-                ].map((f) => (
-                  <Link key={f.label} to={f.to} className="group">
-                    <span className="block font-display text-xl font-bold leading-tight tabular-nums text-amber-950 group-hover:underline">
-                      {f.value}
-                    </span>
-                    <span className="block text-xs text-stone-600">{f.label}</span>
-                  </Link>
-                ))}
-              </dd>
-            )}
             <dd className="mt-0.5 text-xs text-stone-600">
               <span className="font-medium text-emerald-700">
                 {o?.food_included_count ?? confirmed} with food
