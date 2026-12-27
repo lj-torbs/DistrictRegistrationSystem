@@ -43,11 +43,11 @@ const Panel: React.FC<{
   children: React.ReactNode;
 }> = ({ title, aside, className = "", children }) => (
   <section aria-label={title} className={`fi-panel flex flex-col ${className}`}>
-    <header className="flex items-center justify-between gap-3 border-b border-amber-200/50 px-4 py-2.5">
-      <h2 className="text-[13px] font-semibold text-stone-800">{title}</h2>
+    <header className="flex items-center justify-between gap-3 border-b border-amber-200/50 px-5 py-3.5 sm:px-6">
+      <h2 className="text-sm font-semibold text-stone-800">{title}</h2>
       {aside}
     </header>
-    <div className="flex-1 p-4">{children}</div>
+    <div className="flex-1 p-5 sm:p-6">{children}</div>
   </section>
 );
 
@@ -87,21 +87,6 @@ const SegmentBar: React.FC<{
     </div>
   );
 };
-
-const Pill: React.FC<{ tone: "amber" | "rose"; children: React.ReactNode }> = ({
-  tone,
-  children,
-}) => (
-  <span
-    className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-      tone === "rose"
-        ? "bg-rose-100 text-rose-800"
-        : "bg-amber-100 text-amber-900"
-    }`}
-  >
-    {children}
-  </span>
-);
 
 export const DashboardPage: React.FC = () => {
   const { user } = useAuth();
@@ -178,34 +163,6 @@ export const DashboardPage: React.FC = () => {
     labelStyle: { color: "rgb(var(--c-stone-700))" },
   };
 
-  const attention: {
-    to: string;
-    label: string;
-    detail: string;
-    tag: string;
-    tone: "amber" | "rose";
-  }[] = [];
-  if (pendingPre > 0) {
-    attention.push({
-      to: "/pre-registrations",
-      label: `${pendingPre} pre-registration${pendingPre === 1 ? "" : "s"} to review`,
-      detail: canViewFinance
-        ? `${formatCurrency(o?.prereg_pending_amount_total ?? 0)} awaiting approval`
-        : "Pending verification",
-      tag: "Review",
-      tone: "amber",
-    });
-  }
-  if (churchesUnpaid > 0) {
-    attention.push({
-      to: "/churches",
-      label: `${churchesUnpaid} churches have not paid`,
-      detail: "Record contributions in the checklist",
-      tag: "Unpaid",
-      tone: "rose",
-    });
-  }
-
   const sources = [
     {
       label: "On-site",
@@ -235,124 +192,129 @@ export const DashboardPage: React.FC = () => {
     },
   ];
 
+  const delegateFigures = [
+    ...(o?.no_fee_count !== undefined
+      ? [
+          { label: "With fee", value: confirmed - o.no_fee_count, to: "/delegates?has_fee=true" },
+          { label: "No fee", value: o.no_fee_count, to: "/delegates?has_fee=false" },
+        ]
+      : []),
+    { label: "Pastors", value: pastors, to: "/delegates?role=pastor" },
+    { label: "Pastor's kids", value: o?.total_pk ?? 0, to: "/delegates?is_pk=true" },
+  ];
+
   return (
-    <div className="space-y-4">
-      {/* Header strip: identity, the figures staff check first, and the actions */}
-      <section aria-label="Registration totals" className="fi-panel">
-        <div className="flex flex-wrap items-center justify-between gap-4 p-5 pb-4">
-          <div className="min-w-0">
-            <h1 className="font-display text-2xl font-bold tracking-wide text-amber-950">
-              {eventName}
-            </h1>
-            <p className="mt-0.5 text-sm text-stone-600">{tagline}</p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={loadAll}
-              disabled={loading}
-              className="fi-btn-secondary"
-            >
-              <RefreshCw
-                className={`h-4 w-4 ${loading ? "animate-spin" : ""}`}
-              />
-              Refresh
-            </button>
-            {canViewFinance && (
-              <Link to="/expenses" className="fi-btn-secondary">
-                <Wallet className="h-4 w-4" />
-                Cash flow
-              </Link>
-            )}
-            <Link to="/delegates/create" className="fi-btn-primary">
-              <UserPlus className="h-4 w-4" />
-              Register delegate
-            </Link>
-          </div>
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="font-display text-3xl font-bold tracking-wide text-amber-950">
+            {eventName}
+          </h1>
+          <p className="mt-1 text-sm text-stone-600">{tagline}</p>
         </div>
-        <dl
-          className={`grid grid-cols-2 gap-x-4 gap-y-4 border-t border-amber-200/50 px-5 py-4 lg:gap-x-0 ${
-            canViewFinance ? "lg:grid-cols-4" : "lg:grid-cols-3"
-          } lg:divide-x lg:divide-amber-200/60`}
-        >
-          <div className="lg:px-5 lg:first:pl-0 lg:last:pr-0">
-            <dt className="text-xs text-stone-600">
-              Delegates, incl. pre-registration
-            </dt>
-            <dd className="font-display text-3xl font-bold tabular-nums text-amber-950">
-              <Link to="/delegates" className="hover:underline">
-                {o?.combined_total_delegates ?? 0}
-              </Link>
-            </dd>
-            <dd className="text-xs text-stone-600">
-              {confirmed} confirmed · {pastors} pastors · {o?.total_pk ?? 0} PK
-            </dd>
-            {o?.no_fee_count !== undefined && (
-              <dd className="mt-2 flex gap-5">
-                {[
-                  { label: "With fee", value: confirmed - o.no_fee_count, to: "/delegates?has_fee=true" },
-                  { label: "No fee", value: o.no_fee_count, to: "/delegates?has_fee=false" },
-                ].map((f) => (
-                  <Link key={f.label} to={f.to} className="group">
-                    <span className="block font-display text-xl font-bold leading-tight tabular-nums text-amber-950 group-hover:underline">
-                      {f.value}
-                    </span>
-                    <span className="block text-xs text-stone-600">{f.label}</span>
-                  </Link>
-                ))}
-              </dd>
-            )}
-            <dd className="mt-0.5 text-xs text-stone-600">
-              <span className="font-medium text-emerald-700">
-                {o?.food_included_count ?? confirmed} with food
-              </span>
-              {(o?.food_excluded_count ?? 0) > 0 && (
-                <> · <span className="font-medium text-amber-800">{o?.food_excluded_count} no food</span></>
-              )}
-            </dd>
-          </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" onClick={loadAll} disabled={loading} className="fi-btn-secondary">
+            <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+            Refresh
+          </button>
           {canViewFinance && (
-            <div className="lg:px-5 lg:last:pr-0">
-              <dt className="text-xs text-stone-600">Total collected</dt>
-              <dd className="font-display text-3xl font-bold tabular-nums text-amber-950">
-                {formatCurrency(o?.grand_total_amount ?? 0)}
-              </dd>
-              <dd className="text-xs text-stone-600">
-                Registrations, churches &amp; funds
-              </dd>
-            </div>
+            <Link to="/expenses" className="fi-btn-secondary">
+              <Wallet className="h-4 w-4" />
+              Cash flow
+            </Link>
           )}
-          <div className="lg:px-5 lg:last:pr-0">
-            <dt className="text-xs text-stone-600">Awaiting approval</dt>
-            <dd className="font-display text-3xl font-bold tabular-nums text-amber-950">
-              {pendingPre}
-            </dd>
-            <dd className="text-xs text-stone-600">
-              {canViewFinance
-                ? `${formatCurrency(o?.prereg_pending_amount_total ?? 0)} not yet counted`
-                : "Pending verification"}
-            </dd>
-          </div>
-          <div className="lg:px-5 lg:last:pr-0">
-            <dt className="text-xs text-stone-600">Churches paid</dt>
-            <dd className="font-display text-3xl font-bold tabular-nums text-amber-950">
-              {churchesPaid}
-              <span className="text-lg font-semibold text-stone-500">
-                {" "}
-                / {churchesTotal}
-              </span>
-            </dd>
-            <dd className="text-xs text-stone-600">
-              {churchPct}% of all churches
-            </dd>
-          </div>
-        </dl>
-      </section>
+          <Link to="/delegates/create" className="fi-btn-primary">
+            <UserPlus className="h-4 w-4" />
+            Register delegate
+          </Link>
+        </div>
+      </div>
 
-      <div className="grid gap-4 lg:grid-cols-3">
+      {pendingPre > 0 && (
+        <Link
+          to="/pre-registrations"
+          className="fi-panel flex items-center justify-between gap-4 px-5 py-4 transition hover:border-amber-400 sm:px-6"
+        >
+          <span className="text-sm text-stone-600">
+            <strong className="font-semibold text-stone-900">
+              {pendingPre} pre-registration{pendingPre === 1 ? "" : "s"} to review
+            </strong>
+            {canViewFinance &&
+              ` · ${formatCurrency(o?.prereg_pending_amount_total ?? 0)} not yet counted`}
+          </span>
+          <ArrowRight className="h-4 w-4 shrink-0 text-amber-700" />
+        </Link>
+      )}
+
+      {/* The two questions staff ask first: how many are coming, and how much is in. */}
+      <div className="grid gap-6 lg:grid-cols-5">
+        <section
+          aria-label="Delegates"
+          className={`fi-panel flex flex-col p-6 ${canViewFinance ? "lg:col-span-2" : "lg:col-span-5"}`}
+        >
+          <h2 className="text-sm font-semibold text-stone-800">Delegates</h2>
+          <Link
+            to="/delegates"
+            className="mt-3 self-start font-display text-5xl font-bold leading-none tabular-nums text-amber-950 hover:underline"
+          >
+            {o?.combined_total_delegates ?? 0}
+          </Link>
+          <p className="mt-2 text-sm text-stone-600">
+            {confirmed} confirmed ·{" "}
+            <span className="font-medium text-emerald-700">
+              {o?.food_included_count ?? confirmed} with food
+            </span>
+            {(o?.food_excluded_count ?? 0) > 0 && (
+              <> · <span className="font-medium text-amber-800">{o?.food_excluded_count} no food</span></>
+            )}
+          </p>
+          <div className="mt-auto grid grid-cols-2 gap-x-6 gap-y-5 pt-8">
+            {delegateFigures.map((f) => (
+              <Link key={f.label} to={f.to} className="group border-t border-amber-200/60 pt-3">
+                <span className="block font-display text-2xl font-bold tabular-nums text-amber-950 group-hover:underline">
+                  {f.value}
+                </span>
+                <span className="block text-xs text-stone-600">{f.label}</span>
+              </Link>
+            ))}
+          </div>
+        </section>
+
+        {canViewFinance && (
+          <section aria-label="Total collected" className="fi-panel p-6 lg:col-span-3">
+            <h2 className="text-sm font-semibold text-stone-800">Total collected</h2>
+            <p className="mt-3 font-display text-4xl font-bold leading-none tabular-nums text-amber-950 sm:text-5xl">
+              {formatCurrency(o?.grand_total_amount ?? 0)}
+            </p>
+            <div className="mt-6">
+              <SegmentBar
+                segments={sources.map((x) => ({ label: x.label, value: x.value, bg: x.bg, fg: x.fg }))}
+              />
+            </div>
+            <ul className="mt-3 divide-y divide-amber-200/50">
+              {sources.map((x) => (
+                <li key={x.label} className="flex items-baseline justify-between gap-4 py-3 last:pb-0">
+                  <span className="flex min-w-0 items-start gap-2.5">
+                    <span className="mt-1.5 h-2 w-2 shrink-0 rounded-sm" style={{ backgroundColor: x.bg }} />
+                    <span>
+                      <span className="block text-sm font-semibold text-stone-900">{x.label}</span>
+                      <span className="block text-xs text-stone-600">{x.sub}</span>
+                    </span>
+                  </span>
+                  <span className="font-semibold tabular-nums text-stone-900">
+                    {formatCurrency(x.value)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-5">
         {/* Zones, ranked */}
         <Panel
+          className="lg:col-span-3"
           title="Zones"
           aside={
             <Link
@@ -372,7 +334,7 @@ export const DashboardPage: React.FC = () => {
                 .map((z, idx) => {
                   const color = ZONE_COLORS[idx % ZONE_COLORS.length];
                   return (
-                    <li key={z.zone_id} className="py-3 first:pt-0 last:pb-0">
+                    <li key={z.zone_id} className="py-4 first:pt-0 last:pb-0">
                       <div className="flex items-baseline justify-between gap-3">
                         <span className="flex items-center gap-2 text-sm font-semibold text-stone-900">
                           <span
@@ -415,10 +377,65 @@ export const DashboardPage: React.FC = () => {
           )}
         </Panel>
 
+        <Panel
+          className="lg:col-span-2"
+          title="Church contributions"
+          aside={
+            <Link
+              to="/churches"
+              className="text-xs font-semibold text-amber-800 hover:underline"
+            >
+              Open checklist
+            </Link>
+          }
+        >
+          <div className="flex items-baseline gap-2">
+            <span className="font-display text-3xl font-bold tabular-nums text-amber-950">
+              {churchesPaid}
+            </span>
+            <span className="text-sm text-stone-600">
+              of {churchesTotal} churches paid · {churchPct}%
+            </span>
+          </div>
+          <div className="mt-3 h-2 overflow-hidden rounded-full bg-amber-100/70">
+            <div
+              className="h-full rounded-full bg-[#c97a12] transition-[width] duration-700"
+              style={{ width: `${churchPct}%` }}
+            />
+          </div>
+          <dl className="mt-4 space-y-1.5 text-sm">
+            {canViewFinance && (
+              <div className="flex justify-between gap-3">
+                <dt className="text-stone-600">Collected</dt>
+                <dd className="font-semibold tabular-nums text-stone-900">
+                  {formatCurrency(o?.church_contributions_total ?? 0)}
+                </dd>
+              </div>
+            )}
+            <div className="flex justify-between gap-3">
+              <dt className="text-stone-600">Not yet paid</dt>
+              <dd className="font-semibold tabular-nums text-stone-900">
+                {churchesUnpaid}
+              </dd>
+            </div>
+            {o?.top_church && (
+              <div className="flex justify-between gap-3">
+                <dt className="shrink-0 text-stone-600">Largest delegation</dt>
+                <dd className="truncate text-right font-semibold text-stone-900">
+                  {o.top_church.church_name} ({o.top_church.count})
+                </dd>
+              </div>
+            )}
+          </dl>
+        </Panel>
+
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-5">
         {/* Age profile */}
         <Panel
           title="Delegates by age"
-          className={canViewFinance ? "" : "lg:col-span-2"}
+          className="lg:col-span-3"
           aside={
             ageTotal > 0 ? (
               <span className="text-xs text-stone-600">
@@ -430,7 +447,7 @@ export const DashboardPage: React.FC = () => {
           {ageLine.length === 0 ? (
             <p className="text-sm text-stone-600">No age data yet.</p>
           ) : (
-            <div className="h-44 w-full text-stone-400">
+            <div className="h-56 w-full text-stone-400">
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart
                   data={ageLine}
@@ -499,7 +516,7 @@ export const DashboardPage: React.FC = () => {
                 ...RAMP[i % RAMP.length],
               }))}
             />
-            <ul className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs text-stone-600">
+            <ul className="grid grid-cols-2 gap-x-6 gap-y-2 text-xs text-stone-600">
               {(o?.age_categories ?? []).map((c, i) => (
                 <li key={c.category} className="flex items-center gap-1.5">
                   <span
@@ -521,169 +538,13 @@ export const DashboardPage: React.FC = () => {
           </div>
         </Panel>
 
-        {/* Money: where the total comes from */}
-        {canViewFinance && (
-          <Panel title="Collections">
-            <SegmentBar
-              segments={sources.map((x) => ({
-                label: x.label,
-                value: x.value,
-                bg: x.bg,
-                fg: x.fg,
-              }))}
-            />
-            <ul className="mt-3 divide-y divide-amber-200/50">
-              {sources.map((x) => (
-                <li
-                  key={x.label}
-                  className="flex items-baseline justify-between gap-3 py-2.5"
-                >
-                  <span className="flex min-w-0 items-start gap-2">
-                    <span
-                      className="mt-1.5 h-2 w-2 shrink-0 rounded-sm"
-                      style={{ backgroundColor: x.bg }}
-                    />
-                    <span>
-                      <span className="block text-sm font-semibold text-stone-900">
-                        {x.label}
-                      </span>
-                      <span className="block text-xs text-stone-600">
-                        {x.sub}
-                      </span>
-                    </span>
-                  </span>
-                  <span className="font-semibold tabular-nums text-stone-900">
-                    {formatCurrency(x.value)}
-                  </span>
-                </li>
-              ))}
-              <li className="flex items-baseline justify-between gap-3 py-2.5 text-stone-600">
-                <span>
-                  <span className="block text-sm font-semibold">
-                    Pre-reg pending
-                  </span>
-                  <span className="block text-xs">
-                    Not counted until approved
-                  </span>
-                </span>
-                <span className="tabular-nums">
-                  {formatCurrency(o?.prereg_pending_amount_total ?? 0)}
-                </span>
-              </li>
-            </ul>
-            <div className="mt-1 flex items-baseline justify-between border-t border-amber-200/70 pt-3">
-              <span className="text-sm font-semibold text-stone-800">
-                Total collected
-              </span>
-              <span className="font-display text-xl font-bold tabular-nums text-amber-950">
-                {formatCurrency(o?.grand_total_amount ?? 0)}
-              </span>
-            </div>
-          </Panel>
-        )}
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-3">
-        <Panel
-          title="Needs attention"
-          aside={
-            attention.length > 0 ? (
-              <span className="text-xs text-stone-600">
-                {attention.length} open
-              </span>
-            ) : undefined
-          }
-        >
-          {attention.length === 0 ? (
-            <p className="text-sm text-stone-600">
-              Nothing waiting. Pre-registrations are reviewed and every church
-              has paid.
-            </p>
-          ) : (
-            <ul className="-my-1 divide-y divide-amber-200/50">
-              {attention.map((a) => (
-                <li key={a.to}>
-                  <Link
-                    to={a.to}
-                    className="flex items-center justify-between gap-3 py-3 transition hover:text-amber-800"
-                  >
-                    <span className="min-w-0">
-                      <span className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-semibold text-stone-900">
-                          {a.label}
-                        </span>
-                        <Pill tone={a.tone}>{a.tag}</Pill>
-                      </span>
-                      <span className="mt-0.5 block text-xs text-stone-600">
-                        {a.detail}
-                      </span>
-                    </span>
-                    <ArrowRight className="h-4 w-4 shrink-0 text-amber-700" />
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Panel>
-
-        <Panel
-          title="Church contributions"
-          aside={
-            <Link
-              to="/churches"
-              className="text-xs font-semibold text-amber-800 hover:underline"
-            >
-              Open checklist
-            </Link>
-          }
-        >
-          <div className="flex items-baseline gap-2">
-            <span className="font-display text-3xl font-bold tabular-nums text-amber-950">
-              {churchesPaid}
-            </span>
-            <span className="text-sm text-stone-600">
-              of {churchesTotal} churches paid · {churchPct}%
-            </span>
-          </div>
-          <div className="mt-3 h-2 overflow-hidden rounded-full bg-amber-100/70">
-            <div
-              className="h-full rounded-full bg-[#c97a12] transition-[width] duration-700"
-              style={{ width: `${churchPct}%` }}
-            />
-          </div>
-          <dl className="mt-4 space-y-1.5 text-sm">
-            {canViewFinance && (
-              <div className="flex justify-between gap-3">
-                <dt className="text-stone-600">Collected</dt>
-                <dd className="font-semibold tabular-nums text-stone-900">
-                  {formatCurrency(o?.church_contributions_total ?? 0)}
-                </dd>
-              </div>
-            )}
-            <div className="flex justify-between gap-3">
-              <dt className="text-stone-600">Not yet paid</dt>
-              <dd className="font-semibold tabular-nums text-stone-900">
-                {churchesUnpaid}
-              </dd>
-            </div>
-            {o?.top_church && (
-              <div className="flex justify-between gap-3">
-                <dt className="shrink-0 text-stone-600">Largest delegation</dt>
-                <dd className="truncate text-right font-semibold text-stone-900">
-                  {o.top_church.church_name} ({o.top_church.count})
-                </dd>
-              </div>
-            )}
-          </dl>
-        </Panel>
-
-        <Panel title="Delegates by role">
+        <Panel title="Delegates by role" className="lg:col-span-2">
           {(o?.roles ?? []).filter((r) => r.count > 0).length === 0 ? (
             <p className="text-sm text-stone-600">
               No delegates registered yet.
             </p>
           ) : (
-            <ul className="space-y-2.5">
+            <ul className="space-y-4">
               {(o?.roles ?? [])
                 .filter((r) => r.count > 0)
                 .map((r) => {
