@@ -372,7 +372,7 @@ export const DelegatesPage: React.FC = () => {
       middle_name: d.middle_name || '',
       suffix: d.suffix || '',
       nickname: d.nickname || '',
-      age: String(d.age),
+      age: d.age === null ? '' : String(d.age),
       role: d.role,
       is_pk: d.is_pk,
       category: d.category ?? '',
@@ -409,7 +409,7 @@ export const DelegatesPage: React.FC = () => {
       return;
     }
 
-    const categoryProblem = categoryAgeError(editForm.category, Number(editForm.age));
+    const categoryProblem = categoryAgeError(editForm.category, editForm.age.trim() ? Number(editForm.age) : null);
     if (categoryProblem) {
       setEditError(categoryProblem);
       return;
@@ -423,7 +423,7 @@ export const DelegatesPage: React.FC = () => {
         middle_name: editForm.middle_name.trim() || null,
         suffix: editForm.suffix.trim(),
         nickname: editForm.nickname.trim() || null,
-        age: Number(editForm.age),
+        age: editForm.age.trim() ? Number(editForm.age) : null,
         role: editForm.role,
         is_pk: editForm.is_pk,
         category: (editForm.category || null) as DelegateCategory | null,
@@ -799,7 +799,7 @@ export const DelegatesPage: React.FC = () => {
                         {d.nickname && <span className="text-sm text-stone-500">&ldquo;{d.nickname}&rdquo;</span>}
                       </div>
                       <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-stone-600">
-                        <span className="tabular-nums">{d.age} yrs</span>
+                        <span className="tabular-nums">{d.age === null ? 'Age not set' : `${d.age} yrs`}</span>
                         <RoleBadge role={d.role} />
                         {d.category ? (
                           <span className="text-xs font-semibold text-amber-700">{categoryShort(d.category)}</span>
@@ -965,7 +965,7 @@ export const DelegatesPage: React.FC = () => {
                           </div>
                         </td>
                         <td className="whitespace-nowrap px-3 py-2 tabular-nums text-stone-900" title={d.age_category}>
-                          {d.age}
+                          {d.age ?? '—'}
                         </td>
                         <td className="whitespace-nowrap px-3 py-2">
                           <RoleBadge role={d.role} />
@@ -1164,7 +1164,7 @@ export const DelegatesPage: React.FC = () => {
                 </div>
                 <div>
                   <label className="fi-label">
-                    Age <span className="text-rose-500">*</span>
+                    Age
                     {editForm.age && Number(editForm.age) > 0 && (
                       <span className="ml-1.5 font-normal text-stone-500">
                         · {computeAgeCategory(Number(editForm.age))}
@@ -1175,7 +1175,6 @@ export const DelegatesPage: React.FC = () => {
                     type="number"
                     min={1}
                     max={120}
-                    required
                     className="fi-input"
                     value={editForm.age}
                     onChange={(e) => setEditForm((p) => ({ ...p, age: e.target.value }))}

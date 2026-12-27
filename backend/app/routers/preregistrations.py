@@ -687,8 +687,8 @@ async def import_pre_registrations_csv(
             continue
 
         try:
-            age = int(age_raw)
-            if age < 0 or age > 120:
+            age = int(age_raw) if age_raw else None
+            if age is not None and (age < 0 or age > 120):
                 raise ValueError("out of range")
         except ValueError:
             failed += 1

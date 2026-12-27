@@ -106,7 +106,8 @@ def get_analytics_overview(
             food_included_count += 1
         norm_role = (role or "delegate").strip().lower()
         role_counter[norm_role] += 1
-        age_cat_counter[compute_age_category(age)] += 1
+        if age is not None:
+            age_cat_counter[compute_age_category(age)] += 1
         if is_pk:
             total_pk += 1
 
@@ -286,6 +287,7 @@ def get_age_chart(
 ) -> AgeChartOut:
     rows = db.execute(
         select(Delegate.age, func.count(Delegate.id))
+        .where(Delegate.age.is_not(None))
         .group_by(Delegate.age)
         .order_by(Delegate.age.asc())
     ).all()

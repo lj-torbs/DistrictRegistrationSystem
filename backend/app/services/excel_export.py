@@ -261,9 +261,9 @@ def build_delegates_workbook(
         1 for r in active_records if r["role"].lower() == "working committee"
     )
     total_pk_yes = sum(1 for r in active_records if r["is_pk"])
-    total_age_20_up = sum(1 for r in active_records if r["age"] >= 20)
-    total_age_15_19 = sum(1 for r in active_records if 15 <= r["age"] <= 19)
-    total_age_14_below = sum(1 for r in active_records if r["age"] <= 14)
+    total_age_20_up = sum(1 for r in active_records if r["age"] is not None and r["age"] >= 20)
+    total_age_15_19 = sum(1 for r in active_records if r["age"] is not None and 15 <= r["age"] <= 19)
+    total_age_14_below = sum(1 for r in active_records if r["age"] is not None and r["age"] <= 14)
 
     church_counts = Counter(r["church_name"] for r in active_records if r["church_name"])
     if church_counts:

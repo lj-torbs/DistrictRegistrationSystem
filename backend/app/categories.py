@@ -64,9 +64,9 @@ def normalize_category(value: str | None) -> str | None:
     return key
 
 
-def validate_category_age(category: str | None, age: int) -> None:
+def validate_category_age(category: str | None, age: int | None) -> None:
     """Raise ValueError if the age falls outside the category's range."""
-    if category is None:
+    if category is None or age is None:
         return
     rule = CATEGORY_RULES[category]
     if age < rule.min_age or (rule.max_age is not None and age > rule.max_age):

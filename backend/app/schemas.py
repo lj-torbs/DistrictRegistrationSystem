@@ -428,7 +428,7 @@ class DelegateBase(BaseModel):
     middle_name: str | None = Field(default=None, max_length=120)
     suffix: str = Field(default="", max_length=30)
     nickname: str | None = Field(default=None, max_length=120)
-    age: int = Field(ge=0, le=120)
+    age: int | None = Field(default=None, ge=0, le=120)
     role: RoleType = "delegate"
     is_pk: bool = False
     category: str | None = None
@@ -600,7 +600,7 @@ class DelegateOut(BaseModel):
     middle_name: str | None
     suffix: str
     nickname: str | None
-    age: int
+    age: int | None
     age_category: str
     role: str
     is_pk: bool
@@ -706,7 +706,7 @@ class PreRegistrationOut(BaseModel):
     middle_name: str | None
     suffix: str
     nickname: str | None
-    age: int
+    age: int | None
     age_category: str
     role: str
     is_pk: bool

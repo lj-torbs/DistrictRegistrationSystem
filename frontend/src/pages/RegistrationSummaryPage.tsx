@@ -183,7 +183,7 @@ export const RegistrationSummaryPage: React.FC = () => {
                   </td>
                   <td className="whitespace-nowrap px-6 py-3">
                     <span className="font-medium tabular-nums text-stone-900">
-                      {d.age}
+                      {d.age ?? '—'}
                     </span>
                     <span className="ml-2 text-xs text-stone-400">
                       {d.age_category}

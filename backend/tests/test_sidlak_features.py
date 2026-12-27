@@ -1584,6 +1584,46 @@ class TestRegistrationCategories(SidlakApiTestCase):
         bad = self.client.get("/api/delegates?category=nope", headers=self.officer_headers)
         self.assertEqual(bad.status_code, 400)
 
+    def test_age_is_optional_for_csv_import_and_approval(self) -> None:
+        with self.SessionLocal() as db:
+            church_name = db.get(Church, self.church_id).church_name
+        csv_text = (
+            "last_name,first_name,age,category,church_name,reference_number\n"
+            f"Noage,Nina,,youth,{church_name},REF-1\n"
+            f"Badage,Ben,abc,,{church_name},REF-2\n"
+        )
+        imported = self.client.post(
+            "/api/pre-registrations/import-csv",
+            files={"file": ("p.csv", csv_text.encode(), "text/csv")},
+            headers=self.admin_headers,
+        )
+        self.assertEqual(imported.status_code, 200, imported.text)
+        items = self.client.get("/api/pre-registrations", headers=self.admin_headers).json()
+        rows = items["items"] if isinstance(items, dict) else items
+        self.assertEqual([r["last_name"] for r in rows], ["Noage"])
+        self.assertIsNone(rows[0]["age"])
+        self.assertEqual(rows[0]["age_category"], "Unknown")
+
+        approved = self.client.post(
+            f"/api/pre-registrations/{rows[0]['id']}/approve", headers=self.admin_headers
+        )
+        self.assertEqual(approved.status_code, 200, approved.text)
+        self.assertIsNone(approved.json()["delegate"]["age"])
+        for url in ("/api/analytics/overview", "/api/analytics/age-chart", "/api/delegates/export/xlsx"):
+            resp = self.client.get(url, headers=self.admin_headers)
+            self.assertEqual(resp.status_code, 200, (url, resp.text))
+
+    def test_public_form_still_requires_age(self) -> None:
+        resp = self.client.post(
+            "/api/public/pre-registrations",
+            data={
+                "first_name": "A", "last_name": "B", "role": "delegate", "reference_number": "R",
+                "zone_id": str(self.zone_id), "circuit_id": str(self.circuit_id),
+                "church_id": str(self.church_id),
+            },
+        )
+        self.assertEqual(resp.status_code, 422, resp.text)
+
     def test_migration_adds_category_columns_to_existing_tables(self) -> None:
         insp = inspect(self.engine)
         self.assertIn("category", {c["name"] for c in insp.get_columns("delegates")})

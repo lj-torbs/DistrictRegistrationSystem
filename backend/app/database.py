@@ -127,6 +127,19 @@ def run_schema_migrations(target_engine: Engine) -> None:
                     conn.execute(text(f"ALTER TABLE {table_name} ADD COLUMN {col_name} {col_ddl}"))
                     logger.info("Schema migration: added column %s.%s", table_name, col_name)
 
+        # Age became optional: relax NOT NULL on existing PostgreSQL tables. SQLite cannot
+        # alter a column in place, so only freshly created SQLite files allow a blank age.
+        if is_postgres:
+            for table_name in ("delegates", "pre_registrations"):
+                if table_name not in existing_tables:
+                    continue
+                if any(
+                    col["name"] == "age" and not col["nullable"]
+                    for col in inspector.get_columns(table_name)
+                ):
+                    conn.execute(text(f"ALTER TABLE {table_name} ALTER COLUMN age DROP NOT NULL"))
+                    logger.info("Schema migration: %s.age is now optional", table_name)
+
 
 def get_db() -> Generator[Session, None, None]:
     """Yield a scoped SQLAlchemy database session per request."""

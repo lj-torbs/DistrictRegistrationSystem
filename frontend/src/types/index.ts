@@ -10,7 +10,7 @@ export type PreRegistrationStatus = 'pending' | 'approved' | 'rejected';
 
 export type RegistrationType = 'onsite' | 'pre_registration';
 
-export type AgeCategory = 'Children' | 'Young Teens' | 'Young People' | 'Adults';
+export type AgeCategory = 'Children' | 'Young Teens' | 'Young People' | 'Adults' | 'Unknown';
 
 export interface EventSettings {
   id: number;
@@ -154,7 +154,7 @@ export interface Delegate {
   middle_name: string | null;
   suffix: string;
   nickname: string | null;
-  age: number;
+  age: number | null;
   age_category: AgeCategory;
   role: DelegateRole;
   is_pk: boolean;
@@ -179,7 +179,7 @@ export interface DelegateCreate {
   middle_name?: string | null;
   suffix?: string;
   nickname?: string | null;
-  age: number;
+  age: number | null;
   role?: DelegateRole;
   is_pk?: boolean;
   category?: DelegateCategory | '' | null;
@@ -201,7 +201,7 @@ export interface DelegateBatchItem {
   middle_name?: string | null;
   suffix?: string;
   nickname?: string | null;
-  age: number;
+  age: number | null;
   role?: DelegateRole;
   is_pk?: boolean;
   category?: DelegateCategory | '' | null;
@@ -231,7 +231,7 @@ export interface PreRegistration {
   middle_name: string | null;
   suffix: string;
   nickname: string | null;
-  age: number;
+  age: number | null;
   age_category: AgeCategory;
   role: DelegateRole;
   is_pk: boolean;
@@ -258,7 +258,7 @@ export interface PreRegistrationCreate {
   middle_name?: string | null;
   suffix?: string;
   nickname?: string | null;
-  age: number;
+  age: number | null;
   role?: DelegateRole;
   is_pk?: boolean;
   category?: DelegateCategory | '' | null;

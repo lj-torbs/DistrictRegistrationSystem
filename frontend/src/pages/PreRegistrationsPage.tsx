@@ -225,7 +225,7 @@ export const PreRegistrationsPage: React.FC = () => {
       middle_name: pr.middle_name || '',
       suffix: pr.suffix || '',
       nickname: pr.nickname || '',
-      age: String(pr.age),
+      age: pr.age === null ? '' : String(pr.age),
       role: pr.role,
       is_pk: pr.is_pk,
       category: pr.category ?? '',
@@ -249,7 +249,7 @@ export const PreRegistrationsPage: React.FC = () => {
       return;
     }
 
-    const categoryProblem = categoryAgeError(form.category, Number(form.age));
+    const categoryProblem = categoryAgeError(form.category, form.age.trim() ? Number(form.age) : null);
     if (categoryProblem) {
       setFormError(categoryProblem);
       return;
@@ -262,7 +262,7 @@ export const PreRegistrationsPage: React.FC = () => {
       middle_name: form.middle_name.trim() || null,
       suffix: form.suffix.trim(),
       nickname: form.nickname.trim() || null,
-      age: Number(form.age),
+      age: form.age.trim() ? Number(form.age) : null,
       role: form.role,
       is_pk: form.is_pk,
       category: (form.category || null) as DelegateCategory | null,
@@ -563,9 +563,9 @@ export const PreRegistrationsPage: React.FC = () => {
                       <td className="px-4 py-3.5">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span className="text-xs font-semibold text-slate-700">
-                            {pr.age} yrs
+                            {pr.age === null ? 'Age not set' : `${pr.age} yrs`}
                           </span>
-                          <AgeCategoryBadge category={pr.age_category} />
+                          {pr.age !== null && <AgeCategoryBadge category={pr.age_category} />}
                         </div>
                         <div className="mt-1.5 flex items-center gap-1.5">
                           <RoleBadge role={pr.role} />
@@ -841,13 +841,12 @@ export const PreRegistrationsPage: React.FC = () => {
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
             <div>
               <label className="fi-label">
-                Age <span className="text-rose-500">*</span>
+                Age
               </label>
               <input
                 type="number"
                 min={1}
                 max={120}
-                required
                 className="fi-input"
                 value={form.age}
                 onChange={(e) => setForm((p) => ({ ...p, age: e.target.value }))}

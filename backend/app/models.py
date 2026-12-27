@@ -22,8 +22,10 @@ def utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def compute_age_category(age: int) -> str:
+def compute_age_category(age: int | None) -> str:
     """Compute standardized age category according to API_CONTRACT.md."""
+    if age is None:
+        return "Unknown"
     if age < 12:
         return "Children"
     if age < 18:
@@ -170,7 +172,7 @@ class Delegate(Base):
     middle_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
     suffix: Mapped[str] = mapped_column(String(30), default="", nullable=False)
     nickname: Mapped[str | None] = mapped_column(String(120), nullable=True)
-    age: Mapped[int] = mapped_column(Integer, nullable=False)
+    age: Mapped[int | None] = mapped_column(Integer, nullable=True)
     role: Mapped[str] = mapped_column(String(50), default="delegate", index=True, nullable=False)
     is_pk: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     category: Mapped[str | None] = mapped_column(String(30), nullable=True, index=True)
@@ -225,7 +227,7 @@ class PreRegistration(Base):
     middle_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
     suffix: Mapped[str] = mapped_column(String(30), default="", nullable=False)
     nickname: Mapped[str | None] = mapped_column(String(120), nullable=True)
-    age: Mapped[int] = mapped_column(Integer, nullable=False)
+    age: Mapped[int | None] = mapped_column(Integer, nullable=True)
     role: Mapped[str] = mapped_column(String(50), default="delegate", index=True, nullable=False)
     is_pk: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     category: Mapped[str | None] = mapped_column(String(30), nullable=True, index=True)
