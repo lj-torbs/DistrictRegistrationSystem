@@ -1662,6 +1662,8 @@ class TestRegistrationCategories(SidlakApiTestCase):
         for flag, name in (("true", "Paid"), ("false", "Pas")):
             resp = self.client.get(f"/api/delegates?has_fee={flag}", headers=self.admin_headers)
             self.assertEqual([d["first_name"] for d in resp.json()["items"]], [name])
+        overview = self.client.get("/api/analytics/overview", headers=self.admin_headers).json()
+        self.assertEqual(overview["no_fee_count"], 1)
 
     def test_public_form_still_requires_age(self) -> None:
         resp = self.client.post(

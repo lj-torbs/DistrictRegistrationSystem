@@ -330,6 +330,7 @@ export interface AnalyticsOverview {
   onsite_delegates_count: number;
   prereg_approved_count: number;
   food_included_count?: number;
+  no_fee_count?: number;
   food_excluded_count?: number;
   onsite_amount_total: number;
   prereg_approved_amount_total: number;

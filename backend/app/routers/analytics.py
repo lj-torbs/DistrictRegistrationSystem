@@ -78,6 +78,7 @@ def get_analytics_overview(
 
     total_pk = 0
     total_pastors = 0
+    no_fee_count = 0
     pending_pastors = 0
     onsite_delegates_count = 0
     prereg_approved_count = 0
@@ -120,6 +121,8 @@ def get_analytics_overview(
 
         zone_confirmed[zone_id] += 1
         zone_amount[zone_id] += eff_amount
+        if eff_amount == 0:
+            no_fee_count += 1
 
         if is_prereg:
             prereg_approved_count += 1
@@ -225,6 +228,7 @@ def get_analytics_overview(
         total_churches=total_churches,
         total_pk=total_pk,
         total_pastors=total_pastors,
+        no_fee_count=no_fee_count,
         pending_pastors=pending_pastors,
         combined_total_delegates=total_delegates + pending_pre_registrations,
         onsite_delegates_count=onsite_delegates_count,

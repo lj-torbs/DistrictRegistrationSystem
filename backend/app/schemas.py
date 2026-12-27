@@ -789,6 +789,7 @@ class AnalyticsOverviewOut(BaseModel):
     onsite_delegates_count: int
     prereg_approved_count: int
     food_included_count: int = 0
+    no_fee_count: int = 0
     food_excluded_count: int = 0
     onsite_amount_total: float
     prereg_approved_amount_total: float
